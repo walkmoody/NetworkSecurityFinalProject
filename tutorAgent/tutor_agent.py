@@ -122,8 +122,10 @@ class TutorAgent:
         if not isinstance(response, dict) or type(response.get("supported")) is not bool:
             raise TutorError("The local model returned an invalid response.")
         if not response["supported"]:
+            hint = "" if internet_assisted else (
+                " To get an answer from a public source instead, tick Internet-assisted citations and ask again.")
             return self.unsupported(
-                "The retrieved materials don't provide enough evidence for a reliable answer."
+                "The course materials for this class don't cover this well enough for a reliable answer." + hint
             )
         answer = response.get("answer")
         if not isinstance(answer, str) or not answer.strip() or len(answer) > 6000:

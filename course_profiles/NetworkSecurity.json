@@ -107,8 +107,8 @@
     }
   ],
   "suggestions": [
-    "What is the difference between a stateful and stateless firewall?",
-    "How does the TLS handshake work?",
-    "What is a man-in-the-middle attack?"
+    "What is the difference between symmetric and public-key cryptography?",
+    "How does the Diffie-Hellman key exchange work?",
+    "How does Kerberos authenticate a user without sending the password?"
   ]
 }
