@@ -2,12 +2,14 @@
 
 React + TypeScript + Vite frontend for TutorBot, styled with Tailwind CSS.
 
-The backend isn't connected yet, so the pages run on mock data:
+Every page talks to the local backend (`backend/app.py`) through Vite's `/api` proxy:
 
-- **Login**: any username and password works.
-- **Home**: an overview and a list of your classes (one mock class, CS 5342 Network Security).
-- **Tutor**: a chat that gives mock answers with citations.
-- **Quiz**: generates a mock quiz, then grades it with feedback.
+- **Login**: the first visit creates the account; after that it signs in. The backend checks the password and owns the session (an HttpOnly cookie), so the page never stores the password or the token.
+- **Home**: an overview and the classes indexed in the knowledge base.
+- **Tutor**: answers questions from the course documents, with citations. An opt-in box adds a Wikipedia source.
+- **Quiz**: generates a quiz from the course documents, then grades it with cited feedback. An opt-in box adds a Wikipedia further-reading link to each question.
+
+Start the backend first (`./run.sh` from the repository root starts both).
 
 ## Requirements
 
@@ -41,8 +43,6 @@ src/
 ├── index.css          # Tailwind import
 ├── pages/             # Login, Home, Tutor, Quiz
 ├── components/        # Navbar, ClassCard, ThoughtLine (from React Bits)
-├── assets/assets.ts   # Mock data: classes, tutor answers, quiz questions
-└── utils/mockAgent.ts # Fakes the agent's progress steps until the backend exists
+├── assets/assets.ts   # Types for the quiz API's responses
+└── utils/             # API calls: auth.ts, courses.ts, quizApi.ts
 ```
-
-Spots that will call the backend later are marked with `// TODO` comments.

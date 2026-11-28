@@ -90,7 +90,8 @@ class TutorTests(unittest.TestCase):
         from unittest.mock import patch
         with patch("tutorAgent.tutor_agent.lookup_public_sources", return_value=[]) as lookup:
             self.make().ask("  AES  ", internet_assisted=True)
-        lookup.assert_called_once_with("AES")
+        # The course ID only selects the local course profile; test_web_lookup checks it is never sent.
+        lookup.assert_called_once_with("AES", "CS5342")
 
     def test_internet_assisted_falls_back_to_course_material(self):
         from unittest.mock import patch

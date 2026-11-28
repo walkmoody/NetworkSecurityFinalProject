@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import { ClassCard } from '../components/ClassCard'
 import { useCourses } from '../utils/courses'
+import { useAuth } from '../utils/auth'
 
 const features = [
   {
@@ -18,7 +19,7 @@ const features = [
 ]
 
 export const Home = () => {
-  const user = sessionStorage.getItem('user')
+  const user = useAuth().status?.username
   const { courses, error } = useCourses()
 
   return (

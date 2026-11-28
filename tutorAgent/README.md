@@ -51,13 +51,17 @@ python -m unittest discover -s tests -p test_tutor_agent.py -v
 - The model is grounded in retrieved text; citation ID matching does not guarantee
   every claim is entailed by the cited page.
 - Private documents remain local; the optional Wikipedia lookup sends only keywords from the question.
-- The current web login is not server-side authorization. Do not expose the
-  backend beyond loopback or deploy it for real users without authenticated
-  course permissions.
+- The API requires a signed-in local account (`backend/auth.py`). Do not expose the
+  backend beyond loopback; it is built for one user on one machine.
 - In `QUIZ_LLM=mock` mode, the Quiz uses a mock; Tutor returns 503.
 
 
 ## Internet-assisted citations (optional / explicit opt-in)
+
+The Quiz page has the same checkbox. There it runs after grading and adds one
+"further reading" link per question (`lookup_reference`: one or two search requests,
+no article text fetched). Scores and feedback still come only from course evidence.
+What is sent is the same as below, with keywords taken from the quiz question.
 
 The Q&A Tutor screen has an **Internet-assisted citations** checkbox, initially
 off. When enabled, the Wikipedia API returns one article's plain text. The intro
@@ -71,13 +75,17 @@ The article is chosen in one of two ways:
 
 1. **Curated topics.** Known acronyms and a few course topics map to a fixed article,
    for example DES -> Data Encryption Standard. A plain search finds the wrong
-   article for many acronyms, so these skip the search.
+   article for many acronyms, so these skip the search. The list is per course, in
+   `course_profiles/<course>.json` (see [course_profiles/README.md](../course_profiles/README.md));
+   a course without a profile uses search only.
 2. **Search.** Any other question is searched using up to 6 keywords from the
-   question, with filler words ("what", "the", "difference") removed and capped at
-   80 characters. The top 3 results are scored against the question with the
-   local embedding model, and the closest one is used only if it scores at least
-   0.55. In testing, on-topic articles scored 0.74-0.87 and off-topic ones at
-   most 0.52.
+   question, with filler words ("what", "the", "difference", "which statement") removed
+   and capped at 80 characters. File names, paths, bare numbers, and the course name are
+   removed first. The top 3 results are scored against the question (plus the course's
+   subject, locally) with the local embedding model, and the closest one is used only if
+   it scores at least 0.55. In testing, on-topic articles scored 0.74-0.87 and off-topic
+   ones at most 0.52. If none qualifies, the search is repeated once with the first two
+   keywords, because Wikipedia ranks long keyword lists poorly.
 
 **Privacy boundary:** what leaves the computer is either a curated article title
 or those few keywords from the student's question, plus fixed MediaWiki query

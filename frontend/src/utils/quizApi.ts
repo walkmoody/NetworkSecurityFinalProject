@@ -1,4 +1,5 @@
 import type { Quiz, QuizResult } from '../assets/assets'
+import { redirectIfUnauthorized } from './auth'
 
 export type QuizAnswer = string | boolean
 
@@ -30,6 +31,7 @@ const post = async <T>(path: string, body: unknown, onSteps: OnSteps): Promise<T
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   if (!res.ok || !res.body) {
+    redirectIfUnauthorized(res)
     const data = await res.json().catch(() => null)
     throw new ApiError(data?.detail ?? `Request failed (${res.status})`, res.status)
   }
@@ -65,8 +67,19 @@ export const createQuiz = (
   onSteps: OnSteps,
 ) => post<Quiz>('/quiz', { course_id: courseId, mode, topic_id: topicId, question_counts: questionCounts }, onSteps)
 
-export const submitAnswers = (attemptId: string, answers: Record<string, QuizAnswer>, onSteps: OnSteps) =>
-  post<QuizResult>(`/quiz/${encodeURIComponent(attemptId)}/submit`, { answers }, onSteps)
+// internetAssisted adds a Wikipedia further-reading link per question after grading.
+// Only keywords from each question are searched; answers and course text stay local.
+export const submitAnswers = (
+  attemptId: string,
+  answers: Record<string, QuizAnswer>,
+  internetAssisted: boolean,
+  onSteps: OnSteps,
+) =>
+  post<QuizResult>(
+    `/quiz/${encodeURIComponent(attemptId)}/submit`,
+    { answers, internet_assisted: internetAssisted },
+    onSteps,
+  )
 
-export const retryGrading = (attemptId: string, onSteps: OnSteps) =>
-  post<QuizResult>(`/quiz/${encodeURIComponent(attemptId)}/retry`, undefined, onSteps)
+export const retryGrading = (attemptId: string, internetAssisted: boolean, onSteps: OnSteps) =>
+  post<QuizResult>(`/quiz/${encodeURIComponent(attemptId)}/retry`, { internet_assisted: internetAssisted }, onSteps)

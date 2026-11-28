@@ -1,4 +1,5 @@
 import { NavLink, useNavigate } from 'react-router'
+import { signOut, useAuth } from '../utils/auth'
 
 const links = [
   { to: '/home', label: 'Home' },
@@ -8,10 +9,12 @@ const links = [
 
 export const Navbar = () => {
   const navigate = useNavigate()
-  const user = sessionStorage.getItem('user')
+  const { status, refresh } = useAuth()
+  const user = status?.username
 
-  const handleLogout = () => {
-    sessionStorage.removeItem('user')
+  const handleLogout = async () => {
+    await signOut().catch(() => undefined)
+    await refresh()
     navigate('/login', { replace: true })
   }
 
@@ -44,7 +47,7 @@ export const Navbar = () => {
         <div className='flex items-center gap-3'>
           {user && <span className='hidden sm:inline text-sm text-slate-400'>{user}</span>}
           <button
-            onClick={handleLogout}
+            onClick={() => void handleLogout()}
             className='hover:cursor-pointer px-3 py-2 rounded-md text-sm font-medium border border-slate-600 text-slate-70 hover:bg-red-600 hover:border-red-600 hover:text-white transition-colors'
           >
             Logout

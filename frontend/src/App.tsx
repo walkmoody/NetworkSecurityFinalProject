@@ -4,11 +4,14 @@ import { Home } from './pages/Home';
 import { Quiz } from './pages/Quiz';
 import { Tutor } from './pages/Tutor';
 import { Navbar } from './components/Navbar';
+import { useAuth } from './utils/auth';
 
 // Layout for pages that need a login: shows the Navbar above the page.
-// Temporary guard until the backend handles auth: only checks that someone has logged in.
+// This only decides what to render; the backend rejects every API call without a valid session.
 const LoggedInLayout = () => {
-  if (!sessionStorage.getItem('user')) return <Navigate to='/login' replace />;
+  const { status } = useAuth();
+  if (!status) return null;
+  if (!status.authenticated) return <Navigate to='/login' replace />;
   return (
     <>
       <Navbar />

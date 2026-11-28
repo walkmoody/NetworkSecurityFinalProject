@@ -2,13 +2,17 @@
 # Start the backend API and the frontend together from the repository root.
 # Usage: ./run.sh          (uses Ollama, configured in llm/ollama.json)
 #        ./run.sh --mock   (no Ollama; mock model)
+#        ./run.sh --reset  (asks for the account password, then deletes the account and vector_db/)
 set -euo pipefail
 cd "$(dirname "$0")"
 
+RESET=0
 if [[ "${1:-}" == "--mock" ]]; then
   export QUIZ_LLM=mock
+elif [[ "${1:-}" == "--reset" ]]; then
+  RESET=1
 elif [[ -n "${1:-}" ]]; then
-  echo "Usage: ./run.sh [--mock]" >&2
+  echo "Usage: ./run.sh [--mock | --reset]" >&2
   exit 1
 fi
 
@@ -33,6 +37,10 @@ fi
 if [[ ! -f backend/.venv/.installed || backend/requirements.txt -nt backend/.venv/.installed ]]; then
   backend/.venv/bin/pip install -q -r backend/requirements.txt
   touch backend/.venv/.installed
+fi
+
+if (( RESET )); then
+  exec backend/.venv/bin/python -m backend.reset
 fi
 
 if [[ ! -d frontend/node_modules ]]; then

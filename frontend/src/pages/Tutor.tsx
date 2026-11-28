@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import ThoughtLine from '../components/ThoughtLine'
-import { tutorSuggestions } from '../assets/assets'
+import { useCourseProfile } from '../utils/courses'
+import { redirectIfUnauthorized } from '../utils/auth'
 
 type Citation = { id: string; source: string; section: string; source_type?: string; url?: string }
 type ResponseData = { answer: string; supported: boolean; citations: Citation[] }
@@ -16,6 +17,7 @@ export const Tutor = () => {
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [internetAssisted, setInternetAssisted] = useState(false)
+  const suggestions = useCourseProfile(course)?.suggestions ?? []
   const counter = useRef(0)
   const bottomRef = useRef<HTMLDivElement>(null)
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages])
@@ -33,9 +35,10 @@ export const Tutor = () => {
     ])
     try {
       const response = await fetch('/api/tutor/ask', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
         body: JSON.stringify({ question: text, course_id: course, internet_assisted: internetAssisted }),
       })
+      redirectIfUnauthorized(response)
       const data = await response.json()
       if (!response.ok) throw new Error(data.detail ?? data.error ?? 'Tutor request failed.')
       const result = data as ResponseData
@@ -73,7 +76,7 @@ export const Tutor = () => {
               <h2 className='text-2xl font-bold text-slate-900'>Ask anything about {course || 'your course'}</h2>
               <p className='text-slate-600'>Answers use course materials and include source citations.</p>
               <div className='flex flex-col gap-2 w-full'>
-                {tutorSuggestions.map(s => (
+                {suggestions.map(s => (
                   <button key={s} onClick={() => void ask(s)}
                     className='px-4 py-3 rounded-xl border border-slate-200 bg-white text-left text-sm text-slate-700 hover:border-blue-400 hover:bg-blue-50 cursor-pointer'>{s}</button>
                 ))}

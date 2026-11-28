@@ -23,6 +23,7 @@ export const Quiz = () => {
   const [phase, setPhase] = useState<Phase>('setup')
   const [mode, setMode] = useState<'random' | 'topic'>('random')
   const [topic, setTopic] = useState('')
+  const [internetAssisted, setInternetAssisted] = useState(false)
   // Live backend calls streamed while generating and grading.
   const [genSteps, setGenSteps] = useState<AgentStep[]>([])
   const [gradeSteps, setGradeSteps] = useState<AgentStep[]>([])
@@ -62,11 +63,12 @@ export const Quiz = () => {
 
   // Retry reuses the answers the backend locked; fall back to submit if nothing was locked.
   const send = async (attemptId: string) => {
-    if (!gradingFailed) return submitAnswers(attemptId, answers, setGradeSteps)
+    if (!gradingFailed) return submitAnswers(attemptId, answers, internetAssisted, setGradeSteps)
     try {
-      return await retryGrading(attemptId, setGradeSteps)
+      return await retryGrading(attemptId, internetAssisted, setGradeSteps)
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) return submitAnswers(attemptId, answers, setGradeSteps)
+      if (e instanceof ApiError && e.status === 409)
+        return submitAnswers(attemptId, answers, internetAssisted, setGradeSteps)
       throw e
     }
   }
@@ -139,6 +141,20 @@ export const Quiz = () => {
           </button>
         </div>
         <p className='text-xs text-slate-500'>3 multiple choice · 2 true/false · 1 open-ended</p>
+        <label className='flex items-start gap-2 text-xs text-slate-700'>
+          <input
+            type='checkbox'
+            className='mt-0.5'
+            checked={internetAssisted}
+            disabled={phase === 'grading' || phase === 'results'}
+            onChange={(e) => setInternetAssisted(e.target.checked)}
+          />
+          <span>
+            Internet-assisted citations: add a Wikipedia link to each question's feedback. Only keywords
+            from each question are searched; your answers and lecture text never leave this computer, and
+            scores use course material only.
+          </span>
+        </label>
         {error && <p className='p-3 rounded-lg bg-red-50 text-sm text-red-800'>{error}</p>}
 
         {phase !== 'setup' && (
@@ -228,15 +244,19 @@ export const Quiz = () => {
                     <p className='mt-1 whitespace-pre-line'>{graded.feedback}</p>
                     {graded.citations.map((c) => (
                       <p key={c.chunk_id} className='mt-2 text-xs opacity-75'>
-                        {' '}
-                        {c.source_url ? (
-                          <a href={c.source_url} target='_blank' rel='noreferrer' className='underline'>
-                            {c.title}
-                          </a>
+                        {c.source_type === 'web' && c.source_url ? (
+                          <>
+                            🌐{' '}
+                            <a href={c.source_url} target='_blank' rel='noopener noreferrer' className='underline'>
+                              {c.title}
+                            </a>{' '}
+                            · further reading
+                          </>
                         ) : (
-                          c.title
-                        )}{' '}
-                        · p. {c.page}
+                          <>
+                            {c.title} · p. {c.page}
+                          </>
+                        )}
                       </p>
                     ))}
                   </div>
