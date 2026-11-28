@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import ThoughtLine from '../components/ThoughtLine'
-import { useCourseProfile } from '../utils/courses'
+import { useCourseProfile, useCourses } from '../utils/courses'
 import { redirectIfUnauthorized } from '../utils/auth'
 
 type Citation = { id: string; source: string; section: string; source_type?: string; url?: string }
@@ -12,7 +12,9 @@ type Message =
 
 export const Tutor = () => {
   const [params] = useSearchParams()
-  const course = params.get('course') ?? ''
+  const { courses } = useCourses()
+  // Opened without ?course= (Home or Navbar link): use the first indexed class.
+  const course = params.get('course') ?? courses?.[0] ?? ''
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
