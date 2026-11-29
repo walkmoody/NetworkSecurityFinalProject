@@ -67,7 +67,7 @@ using the [RAG pipeline setup instructions](../rag_pipeline/README.md#installati
 ```bash
 # Take a quiz using the configured Ollama model
 python3 -m quizAgent.demo --interactive --course NetworkSecurity
-python3 -m quizAgent.demo --interactive --course NetworkSecurity --topic firewall
+python3 -m quizAgent.demo --interactive --course NetworkSecurity --topic kerberos
 
 # Run without Ollama
 python3 -m quizAgent.demo --mock

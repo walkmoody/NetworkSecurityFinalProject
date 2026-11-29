@@ -75,8 +75,11 @@ QUIZ_DRAFT_SCHEMA = object_schema({
 })
 
 
-def generation_schema(question_counts: dict[str, int]) -> dict:
+def generation_schema(question_counts: dict[str, int], evidence_ids: list[str] | None = None) -> dict:
     """Constrain decoding to the requested total and each question's legal fields.
+
+    With evidence_ids, citations are limited to the retrieved chunk IDs, so a small model
+    can't garble or invent one (validate_draft still checks them).
 
     The application still checks the distribution of types and rubric point sums.
     """
@@ -88,6 +91,8 @@ def generation_schema(question_counts: dict[str, int]) -> dict:
         props = question["properties"]
         props["type"] = {"type": "string", "enum": [kind]}
         key = props["answer_key"]["properties"]
+        if evidence_ids:
+            key["evidence_ids"]["items"] = {"type": "string", "enum": list(dict.fromkeys(evidence_ids))}
         if kind == "multiple_choice":
             props["options"] = object_schema({label: deepcopy(TEXT) for label in "ABCD"})
             key["correct_answer"] = {"type": "string", "enum": list("ABCD")}

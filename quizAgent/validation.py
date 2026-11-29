@@ -63,8 +63,16 @@ def validate_draft(draft: dict, request, evidence) -> None:
         if q["type"] == "multiple_choice":
             if set(q["options"]) != {"A", "B", "C", "D"}:
                 raise ValidationError("Multiple-choice questions need options A–D.")
-            if len({v.strip().lower() for v in q["options"].values()}) != 4:
-                raise ValidationError("Multiple-choice options must be distinct.")
+            seen = {}
+            for label, value in sorted(q["options"].items()):
+                norm = " ".join(value.lower().split())
+                if norm in seen:
+                    # Specific feedback, so the retry can fix just this question.
+                    raise ValidationError(
+                        f"Multiple-choice options must be distinct: in question {q['text'][:120]!r}, "
+                        f"options {seen[norm]} and {label} are both {value.strip()[:80]!r}. "
+                        "Write four different options.")
+                seen[norm] = label
             if type(key["correct_answer"]) is not str or key["correct_answer"] not in q["options"]:
                 raise ValidationError("Invalid multiple-choice answer key.")
         elif q["type"] == "true_false":

@@ -127,3 +127,42 @@ def test_retry_uses_locked_answers(backend):
     answers.clear()
     model.side_effect = None
     assert backend.retry_grading("alice", quiz["attempt_id"])["points_awarded"] == 8
+
+
+def test_generation_schema_limits_citations_to_retrieved_chunks():
+    from quizAgent.schemas import generation_schema
+    counts = {"multiple_choice": 1, "true_false": 1, "open_ended": 1}
+    schema = generation_schema(counts, ["a", "b", "a"])
+    for variant in schema["properties"]["questions"]["items"]["anyOf"]:
+        ids = variant["properties"]["answer_key"]["properties"]["evidence_ids"]["items"]
+        assert ids == {"type": "string", "enum": ["a", "b"]}
+    # Without IDs the schema stays free-text, as before.
+    free = generation_schema(counts)["properties"]["questions"]["items"]["anyOf"][0]
+    assert "enum" not in free["properties"]["answer_key"]["properties"]["evidence_ids"]["items"]
+
+
+def test_generation_sends_retrieved_ids_to_the_model(backend):
+    seen = []
+    llm = MockLLM()
+    real = llm.generate_structured
+    def spy(**kwargs):
+        seen.append(kwargs["output_schema"])
+        return real(**kwargs)
+    llm.generate_structured = spy
+    from quizAgent.generation import generate_quiz
+    from quizAgent.schemas import GenerateQuizRequest
+    generate_quiz(GenerateQuizRequest(**PAYLOAD), llm)
+    item = seen[0]["properties"]["questions"]["items"]["anyOf"][0]
+    assert item["properties"]["answer_key"]["properties"]["evidence_ids"]["items"]["enum"] == ["security"]
+
+
+def test_duplicate_option_feedback_names_the_option():
+    from types import SimpleNamespace
+    from quizAgent.validation import validate_draft
+    q = {"type": "multiple_choice", "text": "Which key does RSA publish?", "max_points": 1,
+         "options": {"A": "Public key", "B": "Private key", "C": "public  key", "D": "Session key"},
+         "answer_key": {"correct_answer": "A", "reference_answer": None, "rubric": [],
+                        "explanation": "x", "evidence_ids": ["e1"]}}
+    request = SimpleNamespace(question_counts={"multiple_choice": 1})
+    with pytest.raises(ValidationError, match=r"Which key does RSA publish.*options A and C"):
+        validate_draft({"questions": [q]}, request, [{"chunk_id": "e1"}])

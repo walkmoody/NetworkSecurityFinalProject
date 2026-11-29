@@ -38,14 +38,18 @@ def generate_quiz(request, llm) -> dict:
     for attempt in range(2):
         draft = llm.generate_structured(
             task="quiz_generation", instructions=instructions,
-            input_data=deepcopy(context), output_schema=generation_schema(request.question_counts),
+            input_data=deepcopy(context), output_schema=generation_schema(request.question_counts, [e["chunk_id"] for e in evidence]),
         )
         try:
             validate_draft(draft, request, evidence)
         except ValidationError as exc:
             if attempt == 1:
                 raise ValidationError(f"Quiz generation failed validation after two attempts: {exc}") from exc
-            context["validation_feedback"] = str(exc)
+            # At temperature 0 the same input gives the same quiz, so the retry gets its own
+            # draft to correct rather than starting over. Everything here stays local.
+            context["validation_feedback"] = (
+                f"{exc} Your previous draft is in previous_draft: return it with this problem fixed.")
+            context["previous_draft"] = deepcopy(draft)
             continue
         return {"corpus_version": version,
                 "questions": deepcopy(draft["questions"])}

@@ -96,7 +96,9 @@ https://github.com/user-attachments/assets/0589eb7b-5173-4e0f-9ea8-8c1732d219f5
 The model and its settings are in `llm/ollama.json`, which is created from
 [llm/ollama.example.json](llm/ollama.example.json): host `127.0.0.1:11434`,
 temperature 0, 16k context. You can override any setting with environment
-variables; see [llm/README.md](llm/README.md).
+variables; see [llm/README.md](llm/README.md). Ollama cloud models (names ending
+in `:cloud` or `-cloud`) are refused, because they run on remote servers and
+would send course text off the machine.
 
 ## Adopted libraries
 
@@ -281,7 +283,7 @@ cd frontend; npm install; npm run dev
 ```bash
 # Take a quiz in the terminal
 backend/.venv/bin/python -m quizAgent.demo --interactive --course NetworkSecurity
-backend/.venv/bin/python -m quizAgent.demo --interactive --course NetworkSecurity --topic firewall
+backend/.venv/bin/python -m quizAgent.demo --interactive --course NetworkSecurity --topic kerberos
 
 # Run every test (no Ollama needed; your data/ and vector_db/ aren't touched)
 backend/.venv/bin/python -m pytest tests backend/tests -q
@@ -308,6 +310,7 @@ These address the risks in the threat model ([THREAT_MODEL.drawio.png](THREAT_MO
 | The Quiz Agent was first built against a sample corpus (`rag/`), separate from the team's real RAG pipeline, so the two drifted apart. | We removed `rag/` and changed the Quiz Agent to read directly from `rag_pipeline` (PR #6), so both agents use the same index. |
 | Moving the slides into per-course folders changed their paths, so the existing hash manifest no longer matched. | `run.sh` lists the differences and asks for approval, then rebuilds. Re-approving is a deliberate step, never automatic. |
 | The local model sometimes returns malformed JSON, invalid citations or out-of-range scores. | Every output is validated against a schema. Quiz generation retries once with the validation error fed back to the model, and grading has a `retry` endpoint that keeps the locked answers. |
+| Small models (such as `gemma4:e2b`) sometimes cited chunk IDs that weren't in the evidence, or repeated an answer as a wrong option, so topic quizzes failed validation twice. | Quiz generation now restricts evidence IDs to the retrieved chunks in the JSON schema Ollama enforces, the prompt forbids repeated options, and the retry gets its previous draft plus feedback naming the exact problem. A few topics can still fail on a 2B model (for example "diffie-hellman"; "diffie-hellman key exchange" works); `qwen3:8b` handled them but is slower. |
 | Quiz requests take a while on a 9B model, and the page looked frozen. | The backend streams each step as NDJSON, and the Quiz page shows the steps live. |
 | Starting the backend and frontend separately caused port conflicts and failed `/api` calls before the backend was ready. | `run.sh` checks port 8000, waits for the backend to answer before starting Vite, and stops both on Ctrl+C. |
 
