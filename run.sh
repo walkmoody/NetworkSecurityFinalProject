@@ -43,7 +43,8 @@ if (( RESET )); then
   exec backend/.venv/bin/python -m backend.reset
 fi
 
-if [[ ! -d frontend/node_modules ]]; then
+# Reinstall when package-lock.json changed since the last install (e.g. a pulled dependency).
+if [[ ! -d frontend/node_modules || frontend/package-lock.json -nt frontend/node_modules/.package-lock.json ]]; then
   echo "Installing frontend dependencies..."
   (cd frontend && npm install)
 fi
