@@ -75,6 +75,10 @@ QUIZ_DRAFT_SCHEMA = object_schema({
 })
 
 
+def _text(max_length: int) -> dict:
+    return {**TEXT, "maxLength": max_length}
+
+
 def generation_schema(question_counts: dict[str, int], evidence_ids: list[str] | None = None) -> dict:
     """Constrain decoding to the requested total and each question's legal fields.
 
@@ -91,16 +95,24 @@ def generation_schema(question_counts: dict[str, int], evidence_ids: list[str] |
         props = question["properties"]
         props["type"] = {"type": "string", "enum": [kind]}
         key = props["answer_key"]["properties"]
+        # Realistic lengths, enforced while the model writes: a small model that starts
+        # repeating itself stops at the cap instead of filling the whole output budget.
+        props["text"] = _text(400)
+        key["explanation"] = _text(600)
+        key["evidence_ids"]["maxItems"] = 4
+        rubric_item = key["rubric"]["items"]["properties"]
+        rubric_item["criterion_id"], rubric_item["concept"] = _text(40), _text(200)
+        key["rubric"]["maxItems"] = 5
         if evidence_ids:
             key["evidence_ids"]["items"] = {"type": "string", "enum": list(dict.fromkeys(evidence_ids))}
         if kind == "multiple_choice":
-            props["options"] = object_schema({label: deepcopy(TEXT) for label in "ABCD"})
+            props["options"] = object_schema({label: _text(200) for label in "ABCD"})
             key["correct_answer"] = {"type": "string", "enum": list("ABCD")}
         else:
             props["options"] = object_schema({})
             key["correct_answer"] = {"type": "boolean" if kind == "true_false" else "null"}
         if kind == "open_ended":
-            key["reference_answer"] = deepcopy(TEXT)
+            key["reference_answer"] = _text(1000)
             key["rubric"]["minItems"] = 1
         else:
             key["reference_answer"] = {"type": "null"}

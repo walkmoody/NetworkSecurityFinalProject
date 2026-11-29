@@ -57,39 +57,44 @@ def validate_draft(draft: dict, request, evidence) -> None:
         if normalized in texts:
             raise ValidationError("Duplicate question text.")
         texts.add(normalized)
-        key = q["answer_key"]
-        if not set(key["evidence_ids"]) <= available:
-            raise ValidationError("Question cites evidence outside retrieved context.")
-        if q["type"] == "multiple_choice":
-            if set(q["options"]) != {"A", "B", "C", "D"}:
-                raise ValidationError("Multiple-choice questions need options A–D.")
-            seen = {}
-            for label, value in sorted(q["options"].items()):
-                norm = " ".join(value.lower().split())
-                if norm in seen:
-                    # Specific feedback, so the retry can fix just this question.
-                    raise ValidationError(
-                        f"Multiple-choice options must be distinct: in question {q['text'][:120]!r}, "
-                        f"options {seen[norm]} and {label} are both {value.strip()[:80]!r}. "
-                        "Write four different options.")
-                seen[norm] = label
-            if type(key["correct_answer"]) is not str or key["correct_answer"] not in q["options"]:
-                raise ValidationError("Invalid multiple-choice answer key.")
-        elif q["type"] == "true_false":
-            if q["options"] or type(key["correct_answer"]) is not bool:
-                raise ValidationError("True/false needs a Boolean key and no options.")
-        else:
-            if q["options"] or key["correct_answer"] is not None:
-                raise ValidationError("Open-ended questions cannot have fixed options/keys.")
-            if not key["reference_answer"] or not key["reference_answer"].strip() or not key["rubric"]:
-                raise ValidationError("Open-ended questions require a reference answer and rubric.")
-            ids = [c["criterion_id"] for c in key["rubric"]]
-            if len(set(ids)) != len(ids):
-                raise ValidationError("Rubric criterion IDs must be unique.")
-            if sum(c["max_points"] for c in key["rubric"]) != q["max_points"]:
-                raise ValidationError("Rubric points must equal question maximum.")
-        if q["type"] != "open_ended" and (key["rubric"] or key["reference_answer"] is not None):
-            raise ValidationError("Objective questions cannot contain an open-ended rubric.")
+        validate_question(q, available)
+
+
+def validate_question(q: dict, available: set[str]) -> None:
+    """One question's own rules (schema-checked fields, answer key, citations, rubric)."""
+    key = q["answer_key"]
+    if not set(key["evidence_ids"]) <= available:
+        raise ValidationError("Question cites evidence outside retrieved context.")
+    if q["type"] == "multiple_choice":
+        if set(q["options"]) != {"A", "B", "C", "D"}:
+            raise ValidationError("Multiple-choice questions need options A–D.")
+        seen = {}
+        for label, value in sorted(q["options"].items()):
+            norm = " ".join(value.lower().split())
+            if norm in seen:
+                # Specific feedback, so the retry can fix just this question.
+                raise ValidationError(
+                    f"Multiple-choice options must be distinct: in question {q['text'][:120]!r}, "
+                    f"options {seen[norm]} and {label} are both {value.strip()[:80]!r}. "
+                    "Write four different options.")
+            seen[norm] = label
+        if type(key["correct_answer"]) is not str or key["correct_answer"] not in q["options"]:
+            raise ValidationError("Invalid multiple-choice answer key.")
+    elif q["type"] == "true_false":
+        if q["options"] or type(key["correct_answer"]) is not bool:
+            raise ValidationError("True/false needs a Boolean key and no options.")
+    else:
+        if q["options"] or key["correct_answer"] is not None:
+            raise ValidationError("Open-ended questions cannot have fixed options/keys.")
+        if not key["reference_answer"] or not key["reference_answer"].strip() or not key["rubric"]:
+            raise ValidationError("Open-ended questions require a reference answer and rubric.")
+        ids = [c["criterion_id"] for c in key["rubric"]]
+        if len(set(ids)) != len(ids):
+            raise ValidationError("Rubric criterion IDs must be unique.")
+        if sum(c["max_points"] for c in key["rubric"]) != q["max_points"]:
+            raise ValidationError("Rubric points must equal question maximum.")
+    if q["type"] != "open_ended" and (key["rubric"] or key["reference_answer"] is not None):
+        raise ValidationError("Objective questions cannot contain an open-ended rubric.")
 
 
 def validate_open_grade(result: dict, rubric: list[dict]) -> None:

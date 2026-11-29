@@ -1,13 +1,16 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import ThoughtLine from '../components/ThoughtLine'
+import { MathText } from '../components/MathText'
 import type { Quiz as QuizData, QuizQuestion, QuizResult } from '../assets/assets'
 import { useCourses } from '../utils/courses'
 import { ApiError, createQuiz, retryGrading, submitAnswers, type AgentStep, type QuizAnswer } from '../utils/quizApi'
 
 type Phase = 'setup' | 'generating' | 'answering' | 'grading' | 'results'
 
-const questionCounts = { multiple_choice: 3, true_false: 2, open_ended: 1 }
+type QuestionCounts = Record<QuizQuestion['type'], number>
+const DEFAULT_COUNTS: QuestionCounts = { multiple_choice: 3, true_false: 2, open_ended: 1 }
+const MAX_QUESTIONS = 12 // the backend's limit (quizAgent/schemas.py)
 
 const typeLabels: Record<QuizQuestion['type'], string> = {
   multiple_choice: 'Multiple choice',
@@ -24,6 +27,13 @@ export const Quiz = () => {
   const [mode, setMode] = useState<'random' | 'topic'>('random')
   const [topic, setTopic] = useState('')
   const [internetAssisted, setInternetAssisted] = useState(false)
+  const [questionCounts, setQuestionCounts] = useState<QuestionCounts>(DEFAULT_COUNTS)
+  const totalQuestions = Object.values(questionCounts).reduce((a, b) => a + b, 0)
+  const setCount = (type: QuizQuestion['type'], value: number) =>
+    setQuestionCounts((prev) => {
+      const others = Object.values(prev).reduce((a, b) => a + b, 0) - prev[type]
+      return { ...prev, [type]: Math.max(0, Math.min(value, MAX_QUESTIONS - others)) }
+    })
   // Live backend calls streamed while generating and grading.
   const [genSteps, setGenSteps] = useState<AgentStep[]>([])
   const [gradeSteps, setGradeSteps] = useState<AgentStep[]>([])
@@ -126,7 +136,7 @@ export const Quiz = () => {
               <input
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
-                placeholder='e.g. firewalls'
+                placeholder='e.g. kerberos'
                 className='px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm'
               />
             </label>
@@ -134,13 +144,55 @@ export const Quiz = () => {
 
           <button
             onClick={generate}
-            disabled={phase === 'generating' || phase === 'grading' || !course || (mode === 'topic' && !topic.trim())}
+            disabled={phase === 'generating' || phase === 'grading' || !course || totalQuestions === 0 || (mode === 'topic' && !topic.trim())}
             className='ml-auto px-5 py-2 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 disabled:opacity-50 transition-colors cursor-pointer'
           >
             {phase === 'setup' ? 'Generate quiz' : 'New quiz'}
           </button>
         </div>
-        <p className='text-xs text-slate-500'>3 multiple choice · 2 true/false · 1 open-ended</p>
+        <fieldset className='flex flex-col gap-2' disabled={phase === 'generating' || phase === 'grading'}>
+          <legend className='text-sm font-medium text-slate-700'>Questions</legend>
+          <div className='grid gap-3 sm:grid-cols-3'>
+            {(Object.keys(typeLabels) as QuizQuestion['type'][]).map((type) => (
+              <div key={type} className='flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white'>
+                <span className='text-sm text-slate-700 mr-auto whitespace-nowrap'>{typeLabels[type]}</span>
+                <button
+                  type='button'
+                  aria-label={`Fewer ${typeLabels[type]} questions`}
+                  onClick={() => setCount(type, questionCounts[type] - 1)}
+                  disabled={questionCounts[type] === 0}
+                  className='w-7 h-7 rounded-md border border-slate-300 text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer'
+                >
+                  −
+                </button>
+                <input
+                  type='number'
+                  inputMode='numeric'
+                  min={0}
+                  max={MAX_QUESTIONS}
+                  aria-label={`${typeLabels[type]} questions`}
+                  value={questionCounts[type]}
+                  onChange={(e) => setCount(type, Number.parseInt(e.target.value, 10) || 0)}
+                  className='w-9 px-1 py-1 rounded-md border border-slate-300 text-center text-sm [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none'
+                />
+                <button
+                  type='button'
+                  aria-label={`More ${typeLabels[type]} questions`}
+                  onClick={() => setCount(type, questionCounts[type] + 1)}
+                  disabled={totalQuestions >= MAX_QUESTIONS}
+                  className='w-7 h-7 rounded-md border border-slate-300 text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer'
+                >
+                  +
+                </button>
+              </div>
+            ))}
+          </div>
+          <p className={`text-xs ${totalQuestions === 0 ? 'text-red-700' : 'text-slate-500'}`}>
+            {totalQuestions === 0
+              ? 'Choose at least one question.'
+              : `${totalQuestions} question${totalQuestions === 1 ? '' : 's'} (up to ${MAX_QUESTIONS}). Larger quizzes take longer to generate.`}
+          </p>
+        </fieldset>
         <label className='flex items-start gap-2 text-xs text-slate-700'>
           <input
             type='checkbox'
@@ -192,7 +244,7 @@ export const Quiz = () => {
                   <p className='text-xs font-semibold uppercase tracking-wide text-slate-500'>
                     Question {i + 1} · {typeLabels[q.type]}
                   </p>
-                  <h2 className='mt-1 text-lg font-semibold text-slate-900'>{q.text}</h2>
+                  <h2 className='mt-1 text-lg font-semibold text-slate-900'><MathText text={q.text} /></h2>
                 </div>
 
                 {q.type === 'multiple_choice' && (
@@ -241,7 +293,7 @@ export const Quiz = () => {
                     <p className='font-semibold'>
                       {correct ? 'Correct' : 'Not quite'} · {graded.points_awarded}/{graded.max_points} points
                     </p>
-                    <p className='mt-1 whitespace-pre-line'>{graded.feedback}</p>
+                    <p className='mt-1 whitespace-pre-line'><MathText text={graded.feedback} /></p>
                     {graded.citations.map((c) => (
                       <p key={c.chunk_id} className='mt-2 text-xs opacity-75'>
                         {c.source_type === 'web' && c.source_url ? (
@@ -331,7 +383,7 @@ const OptionButton = ({ label, selected, state, disabled, onClick }: OptionButto
       disabled={disabled}
       className={`px-4 py-3 rounded-lg border text-left text-sm transition-colors cursor-pointer disabled:cursor-default ${style}`}
     >
-      {label}
+      <MathText text={label} />
     </button>
   )
 }

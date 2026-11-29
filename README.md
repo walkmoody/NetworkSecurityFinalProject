@@ -37,6 +37,8 @@ https://github.com/user-attachments/assets/0589eb7b-5173-4e0f-9ea8-8c1732d219f5
 - **Internet citations (opt-in):** the Tutor and the Quiz each have a checkbox that adds Wikipedia sources. The Tutor uses the article as extra evidence; the Quiz adds a "further reading" link to each question's feedback after grading, so scores still come only from course material. Only a few keywords from the question are sent.
 - **Three question types:** multiple-choice and true/false are graded exactly. Open-ended answers are scored by the LLM against a fixed rubric and reference answer.
 - **Two quiz modes:** random (spread across the course's key concepts) or a specific topic you enter.
+- **Adjustable quiz format:** choose how many multiple-choice, true/false and open-ended questions you want (up to 12 in total) on the Quiz page.
+- **Math formatting:** formulas in answers, questions and feedback (for example $g^a \bmod p$) are rendered with KaTeX, which is bundled with the app, so nothing is downloaded.
 - **Multiple courses:** each folder in `data/` becomes its own course, and retrieval never crosses courses. Nothing is hard-coded to one class; see [Adding a course](#adding-a-course).
 - **Knowledge base integrity check:** documents are hashed with SHA-256 and must be approved before they're indexed.
 - **Live progress:** the quiz page shows each retrieval, model and validation step as it runs.
@@ -122,6 +124,7 @@ would send course text off the machine.
 | `vite` | Dev server, and the proxy from `/api` to the backend |
 | `tailwindcss` | Styling |
 | `motion`, `@hugeicons/react` | Animation and icons |
+| `katex` | Renders math formulas in answers and feedback (bundled; fonts included) |
 | `typescript`, `oxlint` | Type checking and linting |
 
 ## Training data and data formats
@@ -183,7 +186,9 @@ Generation:
   course + mode (random | topic) + question counts
   → retrieve 12 chunks (key concepts for random, the topic text for topic mode)
   → qwen3.5:9b writes the questions, answer keys, rubrics and evidence IDs as JSON
-  → validate the structure, question counts, answer keys and that every citation points to a retrieved chunk
+  → check each question on its own (structure, answer key, citations to retrieved chunks only); keep the ones that pass
+  → if any failed, ask the model for just the missing ones (up to 3 model calls), using evidence the kept questions don't cite yet
+  → validate the assembled quiz: question counts, no duplicates, every citation points to a retrieved chunk
   → store the answer keys on the server; return only the public questions to the browser
 
 Grading:
@@ -309,8 +314,8 @@ These address the risks in the threat model ([THREAT_MODEL.drawio.png](THREAT_MO
 | The embedding model crashed with PyTorch MPS errors on Apple Silicon Macs. | It is forced to run on the CPU in [rag_pipeline/embeddings.py](rag_pipeline/embeddings.py). `all-MiniLM-L6-v2` is small enough that this is fast. |
 | The Quiz Agent was first built against a sample corpus (`rag/`), separate from the team's real RAG pipeline, so the two drifted apart. | We removed `rag/` and changed the Quiz Agent to read directly from `rag_pipeline` (PR #6), so both agents use the same index. |
 | Moving the slides into per-course folders changed their paths, so the existing hash manifest no longer matched. | `run.sh` lists the differences and asks for approval, then rebuilds. Re-approving is a deliberate step, never automatic. |
-| The local model sometimes returns malformed JSON, invalid citations or out-of-range scores. | Every output is validated against a schema. Quiz generation retries once with the validation error fed back to the model, and grading has a `retry` endpoint that keeps the locked answers. |
-| Small models (such as `gemma4:e2b`) sometimes cited chunk IDs that weren't in the evidence, or repeated an answer as a wrong option, so topic quizzes failed validation twice. | Quiz generation now restricts evidence IDs to the retrieved chunks in the JSON schema Ollama enforces, the prompt forbids repeated options, and the retry gets its previous draft plus feedback naming the exact problem. A few topics can still fail on a 2B model (for example "diffie-hellman"; "diffie-hellman key exchange" works); `qwen3:8b` handled them but is slower. |
+| The local model sometimes returns malformed JSON, invalid citations or out-of-range scores. | Every output is validated against a schema. Quiz generation keeps the questions that pass and asks the model again only for the ones that failed (at most 3 calls), and grading has a `retry` endpoint that keeps the locked answers. |
+| Small models (such as `gemma4:e2b`) often failed topic quizzes: they cited chunks that weren't in the evidence, repeated the correct answer as a wrong option, got rubric totals wrong, copied questions they were shown, or looped until the token limit. One bad question discarded the whole quiz. | The JSON schema Ollama enforces now limits citations to the retrieved chunk IDs and caps text lengths. Valid questions are kept and only the failed ones are regenerated, from evidence the kept questions don't cite and without showing the model their text. Rubric totals are reconciled, and a cut-off response is retried. With `gemma4:e2b` in our runs, topic quizzes, including the 12-question maximum, generated within the 3-call limit. |
 | Quiz requests take a while on a 9B model, and the page looked frozen. | The backend streams each step as NDJSON, and the Quiz page shows the steps live. |
 | Starting the backend and frontend separately caused port conflicts and failed `/api` calls before the backend was ready. | `run.sh` checks port 8000, waits for the backend to answer before starting Vite, and stops both on Ctrl+C. |
 

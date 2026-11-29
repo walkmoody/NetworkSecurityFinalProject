@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import ThoughtLine from '../components/ThoughtLine'
+import { MathText } from '../components/MathText'
 import { useCourseProfile, useCourses } from '../utils/courses'
 import { redirectIfUnauthorized } from '../utils/auth'
 
@@ -92,7 +93,7 @@ export const Tutor = () => {
               <ThoughtLine working={m.working} steps={m.steps} label='Thinking…' fontSize={14} color='#475569' glyphColor='#2563eb' />
               {!m.working && (
                 <div className='px-4 py-3 rounded-2xl rounded-bl-sm bg-white border border-slate-200 text-slate-800 shadow-sm'>
-                  <p className='whitespace-pre-wrap'>{m.text}</p>
+                  <p className='whitespace-pre-wrap'><MathText text={m.text} /></p>
                   {m.citations.length > 0 && (
                     <div className='mt-3 pt-3 border-t border-slate-100 flex flex-wrap gap-2'>
                       {m.citations.map(c => (

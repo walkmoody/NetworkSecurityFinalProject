@@ -12,3 +12,5 @@ correct_answer=null, a reference_answer, and a rubric with unique criterion IDs.
 Each criterion has a positive integer maximum. Its sum must equal max_points.
 Question max_points must be an integer between 1 and 10. Do not include quiz IDs,
 question IDs, corpus versions, or other fields outside the supplied schema.
+If validation_feedback is present, it explains why earlier questions were rejected;
+write new questions that avoid those mistakes.

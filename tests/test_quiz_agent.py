@@ -1,5 +1,6 @@
 """Run: python -m pytest tests/test_quiz_agent.py -q (no Ollama server needed)."""
 
+from copy import deepcopy
 from unittest.mock import Mock
 from uuid import uuid4
 
@@ -97,9 +98,9 @@ def test_fabricated_citations_rejected(backend):
         draft["questions"][0]["answer_key"]["evidence_ids"] = ["invented"]
         return draft
     backend.agent.llm.generate_structured.side_effect = fabricate
-    with pytest.raises(ValidationError, match="after two attempts"):
+    with pytest.raises(ValidationError, match="after 3 attempts"):
         backend.create_quiz("alice", PAYLOAD)
-    assert backend.agent.llm.generate_structured.call_count == 2
+    assert backend.agent.llm.generate_structured.call_count == 3
     assert not backend._attempts
 
 
@@ -166,3 +167,58 @@ def test_duplicate_option_feedback_names_the_option():
     request = SimpleNamespace(question_counts={"multiple_choice": 1})
     with pytest.raises(ValidationError, match=r"Which key does RSA publish.*options A and C"):
         validate_draft({"questions": [q]}, request, [{"chunk_id": "e1"}])
+
+
+def test_bad_question_is_replaced_without_discarding_the_quiz(backend):
+    """One invalid question costs one small follow-up call, not the whole quiz."""
+    calls = []
+    def flaky(**kwargs):
+        calls.append(deepcopy(kwargs["input_data"]))
+        draft = MockLLM().generate_structured(**kwargs)
+        if len(calls) == 1:  # first draft: the multiple-choice question repeats an option
+            mc = next(q for q in draft["questions"] if q["type"] == "multiple_choice")
+            mc["options"]["D"] = mc["options"]["A"]
+        return draft
+    backend.agent.llm.generate_structured.side_effect = flaky
+    quiz = backend.create_quiz("alice", PAYLOAD)
+    assert len(calls) == 2
+    assert calls[1]["question_counts"] == {"multiple_choice": 1}
+    assert "existing_questions" not in calls[1]  # small models copy any question text they see
+    assert "options A and D" in calls[1]["validation_feedback"]
+    assert [q["type"] for q in quiz["questions"]] == ["multiple_choice", "true_false", "open_ended"]
+
+
+def test_truncated_model_output_is_retried(backend):
+    from llm.contracts import ModelOutputTruncated
+    calls = []
+    def truncate_once(**kwargs):
+        calls.append(kwargs["input_data"])
+        if len(calls) == 1:
+            raise ModelOutputTruncated("cut off")
+        return MockLLM().generate_structured(**kwargs)
+    backend.agent.llm.generate_structured.side_effect = truncate_once
+    quiz = backend.create_quiz("alice", PAYLOAD)
+    assert len(calls) == 2 and "cut off" in calls[1]["validation_feedback"]
+    assert len(quiz["questions"]) == 3
+
+
+def test_generation_schema_caps_text_lengths():
+    from quizAgent.schemas import generation_schema
+    for v in generation_schema({"multiple_choice": 1, "open_ended": 1})["properties"]["questions"]["items"]["anyOf"]:
+        assert v["properties"]["text"]["maxLength"] == 400
+        assert v["properties"]["answer_key"]["properties"]["explanation"]["maxLength"] == 600
+
+
+def test_open_ended_points_follow_the_rubric(backend):
+    calls = []
+    def off_by_one(**kwargs):
+        calls.append(1)
+        draft = MockLLM().generate_structured(**kwargs)
+        for q in draft["questions"]:
+            if q["type"] == "open_ended":
+                q["max_points"] = sum(c["max_points"] for c in q["answer_key"]["rubric"]) + 1
+        return draft
+    backend.agent.llm.generate_structured.side_effect = off_by_one
+    quiz = backend.create_quiz("alice", PAYLOAD)
+    assert len(calls) == 1
+    assert len(quiz["questions"]) == 3

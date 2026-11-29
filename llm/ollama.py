@@ -5,7 +5,7 @@ from threading import BoundedSemaphore
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
-from llm.contracts import ModelError
+from llm.contracts import ModelError, ModelOutputTruncated
 from .config import OllamaSettings
 
 
@@ -100,7 +100,7 @@ class OllamaClient:
                     f"num_predict={self.settings.num_predict}",
                     f"think={str(self.settings.think).lower()}", *counts,
                 ])
-                raise ModelError(
+                raise ModelOutputTruncated(
                     f"Ollama stopped at a token/context limit ({details}); no partial result was accepted. "
                     "Increase num_ctx if the context filled up, or num_predict if the output cap was reached "
                     "(leave context space for the prompt). Keep think=false for quiz JSON output, "
