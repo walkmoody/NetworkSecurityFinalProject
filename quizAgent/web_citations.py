@@ -22,7 +22,8 @@ MAX_LOOKUPS = 12  # a quiz has at most 12 questions (quizAgent.schemas)
 def _as_quiz_citation(ref: dict) -> dict:
     # Same shape as course citations, so the Quiz page renders both the same way.
     return {"chunk_id": ref["id"], "document_id": ref["url"], "document_version": None,
-            "title": ref["source"], "page": None, "source_type": "web", "source_url": ref["url"]}
+            "title": ref["source"], "page": None, "source_type": "web", "source_url": ref["url"],
+            "search_query": ref.get("search_query")}
 
 
 def add_web_citations(result: dict, questions: list[dict], course_id: str,

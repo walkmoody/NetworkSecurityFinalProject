@@ -26,6 +26,8 @@ export type QuizCitation = {
   page: number | null
   source_type: 'course' | 'web'
   source_url: string | null
+  // web only: exactly what was sent to Wikipedia (question keywords, or a curated title)
+  search_query?: string | null
 }
 
 export type QuizResult = {

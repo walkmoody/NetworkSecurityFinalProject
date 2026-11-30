@@ -6,7 +6,7 @@ Structural validation and known citation IDs do not prove factual accuracy.
 from collections import Counter
 
 from quizAgent.errors import ValidationError
-from .schemas import QUIZ_DRAFT_SCHEMA, OPEN_GRADE_SCHEMA
+from .schemas import QUIZ_DRAFT_SCHEMA, OPEN_GRADE_SCHEMA, grading_schema
 
 
 def validate_schema(value, schema: dict, path: str = "output") -> None:
@@ -95,6 +95,21 @@ def validate_question(q: dict, available: set[str]) -> None:
             raise ValidationError("Rubric points must equal question maximum.")
     if q["type"] != "open_ended" and (key["rubric"] or key["reference_answer"] is not None):
         raise ValidationError("Objective questions cannot contain an open-ended rubric.")
+
+
+def scores_from_verdicts(evaluation: dict, rubric: list[dict]) -> list[dict]:
+    """Check the model's per-criterion verdicts and convert them to points.
+
+    met earns the criterion's full points, partial half (rounded down), missing none.
+    """
+    validate_schema(evaluation, grading_schema(rubric))
+    verdicts = {c["criterion_id"]: c["verdict"] for c in evaluation["criteria"]}
+    if len(verdicts) != len(evaluation["criteria"]) or len(verdicts) != len(rubric):
+        raise ValidationError("Grading must cover exactly the locked rubric criteria.")
+    share = {"met": 1, "partial": 0.5, "missing": 0}
+    return [{"criterion_id": c["criterion_id"],
+             "points": int(c["max_points"] * share[verdicts[c["criterion_id"]]])}
+            for c in rubric]
 
 
 def validate_open_grade(result: dict, rubric: list[dict]) -> None:

@@ -65,11 +65,12 @@ class MockLLM:
 
     def _grade(self, data):
         words = set(re.findall(r"[a-z]+", data["student_answer"].lower()))
-        scores = []
+        criteria = []
         for criterion in data["rubric"]:
             terms = {w for w in re.findall(r"[a-z]+", criterion["concept"].lower()) if len(w) > 4}
             overlap = len(words & terms) / max(1, len(terms))
-            points = round(criterion["max_points"] * overlap)
-            scores.append({"criterion_id": criterion["criterion_id"], "points": points})
-        return {"criteria_scores": scores,
+            verdict = "met" if overlap >= 0.75 else "partial" if overlap >= 0.25 else "missing"
+            criteria.append({"criterion_id": criterion["criterion_id"],
+                             "student_excerpt": data["student_answer"][:300], "verdict": verdict})
+        return {"criteria": criteria,
                 "feedback": "Mock keyword-overlap score only; use a real model and reviewed examples for semantic assessment."}

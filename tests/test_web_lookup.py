@@ -110,6 +110,22 @@ class CourseProfileLookupTests(unittest.TestCase):
                      best_match=lambda q, pages, subject="": subjects.append(subject) or pages[0])
         self.assertEqual(subjects, ["network security and cryptography"])
 
+    def test_disambiguation_pages_are_skipped(self):
+        from tutorAgent.web_lookup import _query
+        pages = {"query": {"pages": {
+            "1": {"title": "RSA", "extract": "RSA may refer to:", "pageprops": {"disambiguation": ""}},
+            "2": {"title": "RSA cryptosystem", "extract": "A public-key cryptosystem."}}}}
+        with patch("tutorAgent.web_lookup._fetch", return_value=pages):
+            self.assertEqual([p["title"] for p in _query({}, allow_empty=True)], ["RSA cryptosystem"])
+
+    def test_search_reports_the_keywords_it_sent(self):
+        from tutorAgent.web_lookup import lookup_reference
+        with patch("tutorAgent.web_lookup._fetch", return_value={"query": {"pages": {"1": {
+                "title": "Reinforcement learning", "extract": "An area of machine learning."}}}}), \
+             patch("tutorAgent.web_lookup._best_match", lambda q, pages, subject="": pages[0]):
+            ref = lookup_reference("Can you explain reinforcement learning to me?", "IntelligentSystems")
+        self.assertEqual(ref["search_query"], "reinforcement learning")
+
     def test_reference_lookup_makes_one_request_and_returns_a_link(self):
         from tutorAgent.web_lookup import lookup_reference
         with patch("tutorAgent.web_lookup._fetch", return_value={"query": {"pages": {"1": {
@@ -117,7 +133,8 @@ class CourseProfileLookupTests(unittest.TestCase):
             ref = lookup_reference("Is Triple DES still considered secure?", "NetworkSecurity")
         self.assertEqual(fetch.call_count, 1)
         self.assertEqual(ref, {"id": "web:wikipedia:Triple_DES", "source": "Wikipedia: Triple DES",
-                               "source_type": "web", "url": "https://en.wikipedia.org/wiki/Triple_DES"})
+                               "source_type": "web", "url": "https://en.wikipedia.org/wiki/Triple_DES",
+                               "search_query": "Triple DES"})  # the curated title sent
 
 
     def test_irrelevant_long_search_retries_once_with_two_keywords(self):

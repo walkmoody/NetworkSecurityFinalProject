@@ -33,7 +33,8 @@ Request → Retrieve evidence → LLM generates quiz → Validate → Mock backe
 Grading:
 Submission → Load stored keys and original evidence
            → MCQ / true-false: compare answers
-           → Open-ended: LLM evaluates the locked rubric
+           → Open-ended: LLM quotes the answer and marks each locked rubric criterion
+             met / partial / missing; the app converts verdicts to points
            → Validate scores → Mock backend stores results → Return feedback and citations
 ```
 

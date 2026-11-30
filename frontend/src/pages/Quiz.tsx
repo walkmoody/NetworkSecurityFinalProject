@@ -303,6 +303,7 @@ export const Quiz = () => {
                               {c.title}
                             </a>{' '}
                             · further reading
+                            {c.search_query && <> · searched Wikipedia for “{c.search_query}”</>}
                           </>
                         ) : (
                           <>

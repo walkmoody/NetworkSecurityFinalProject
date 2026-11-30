@@ -59,6 +59,7 @@ class QuizWebCitationApiTests(unittest.TestCase):
         searchable = {q["question_id"]: bool(search_terms(q["text"], "CS5342")) for q in quiz["questions"]}
         self.assertTrue(any(searchable.values()))
         self.assertEqual(fetched.call_count, len({q["text"] for q in quiz["questions"] if searchable[q["question_id"]]}))
+        texts = {q["question_id"]: q["text"] for q in quiz["questions"]}
         for item, original in zip(result["results"], graded["results"]):
             web = [c for c in item["citations"] if c["source_type"] == "web"]
             course = [c for c in item["citations"] if c["source_type"] == "course"]
@@ -72,7 +73,9 @@ class QuizWebCitationApiTests(unittest.TestCase):
                                     "document_id": "https://en.wikipedia.org/wiki/Firewall_(computing)",
                                     "document_version": None, "title": "Wikipedia: Firewall (computing)",
                                     "page": None, "source_type": "web",
-                                    "source_url": "https://en.wikipedia.org/wiki/Firewall_(computing)"}])
+                                    "source_url": "https://en.wikipedia.org/wiki/Firewall_(computing)",
+                                    # Exactly the keywords sent to Wikipedia, shown to the student.
+                                    "search_query": search_terms(texts[item["question_id"]], "CS5342")}])
             self.assertEqual(course, original["citations"])  # course citations untouched
             self.assertEqual((item["points_awarded"], item["feedback"]),
                              (original["points_awarded"], original["feedback"]))

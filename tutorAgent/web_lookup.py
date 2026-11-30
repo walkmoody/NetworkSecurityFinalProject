@@ -154,20 +154,23 @@ def _article_text(title: str) -> str:
 
 
 
-def _find_page(question: str, course_id: str | None) -> dict:
-    """The one article for the question: a curated title from the course profile, else a search.
+def _find_page(question: str, course_id: str | None) -> tuple[dict, str]:
+    """The one article for the question, and exactly what was sent to Wikipedia to find it.
 
-    Only that title or up to 6 keywords from the question are sent. The course ID, course
-    text, and the profile's subject never leave the machine.
+    The article is a curated title from the course profile, else a search. Only that title or
+    up to 6 keywords from the question are sent. The course ID, course text, and the profile's
+    subject never leave the machine.
     """
     if not isinstance(question, str) or not question.strip():
         raise WebLookupUnavailable("No public topic selected.")
     profile = get_profile(course_id)
     title = profile.curated_article(question)
-    base = {"action": "query", "prop": "extracts", "exintro": "1",
-            "explaintext": "1", "redirects": "1", "format": "json"}
+    # pageprops marks disambiguation pages ("RSA may refer to: ..."), which list unrelated
+    # meanings instead of explaining anything, so they're dropped.
+    base = {"action": "query", "prop": "extracts|pageprops", "ppprop": "disambiguation",
+            "exintro": "1", "explaintext": "1", "redirects": "1", "format": "json"}
     if title is not None:
-        return _query({**base, "titles": title}, allow_empty=False)[0]
+        return _query({**base, "titles": title}, allow_empty=False)[0], title
     terms = search_terms(question, course_id)
     if not terms:
         raise WebLookupUnavailable("No searchable keywords in this question.")
@@ -182,7 +185,7 @@ def _find_page(question: str, course_id: str | None) -> dict:
                         "gsrnamespace": "0", "exlimit": "max"}, allow_empty=True)
         page = _best_match(question, pages, profile.subject) if pages else None
         if page is not None:
-            return page
+            return page, query
     raise WebLookupUnavailable("No sufficiently relevant public article was found.")
 
 
@@ -198,7 +201,8 @@ def _query(params: dict, allow_empty: bool) -> list[dict]:
         pages = [p for p in pages.values()
                  if isinstance(p, dict) and "missing" not in p
                  and isinstance(p.get("title"), str) and p["title"].strip()
-                 and isinstance(p.get("extract"), str) and p["extract"].strip()]
+                 and isinstance(p.get("extract"), str) and p["extract"].strip()
+                 and "disambiguation" not in (p.get("pageprops") or {})]
         if not pages and not allow_empty:
             raise ValueError("Missing public article")
         return pages
@@ -206,18 +210,20 @@ def _query(params: dict, allow_empty: bool) -> list[dict]:
         raise WebLookupFailed("Internet citation lookup failed; retry in local-only mode.") from exc
 
 
-def _citation(title: str) -> dict:
+def _citation(title: str, sent: str) -> dict:
     return {
         "id": "web:wikipedia:" + title.replace(" ", "_"),
         "source": "Wikipedia: " + title,
         "source_type": "web",
         "url": BASE + quote(title.replace(" ", "_"), safe="()"),
+        "search_query": sent,  # shown to the student: the only text that left the machine
     }
 
 
 def lookup_reference(question: str, course_id: str | None = None) -> dict:
     """A further-reading citation (title and URL) for the question. Never fetches article text."""
-    return _citation(_find_page(question, course_id)["title"])
+    page, sent = _find_page(question, course_id)
+    return _citation(page["title"], sent)
 
 
 def lookup_public_sources(question: str, course_id: str | None = None) -> list[dict]:
@@ -228,14 +234,14 @@ def lookup_public_sources(question: str, course_id: str | None = None) -> list[d
     fixed title, since a plain search finds the wrong article for them; anything else is a
     Wikipedia search, and a hit that doesn't match the question is discarded.
     """
-    page = _find_page(question, course_id)
+    page, sent = _find_page(question, course_id)
     found = page["title"]
     try:
         article = _article_text(found)
     except (HTTPError, URLError, OSError, TimeoutError, ValueError, KeyError, TypeError):
         article = page["extract"]  # the intro we already have is still a usable source
     return [{
-        **_citation(found),
+        **_citation(found, sent),
         "text": _relevant_text(question, article),
         "page": 1, "chunk": 1, "similarity": 1.0,
     }]

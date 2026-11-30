@@ -9,7 +9,7 @@ const LOST_ESCAPES: [RegExp, string][] = [
   [/\x08/g, '\\b'],
   // eslint-disable-next-line no-control-regex -- as above
   [/\x0c/g, '\\f'],
-  [/\t(?=(?:heta|imes|ext|au|ilde|riangle)(?![a-z]))/g, '\\t'],
+  [/\t(?=(?:heta|imes|au|ilde|riangle)(?![a-z])|ext)/g, '\\t'], // \text, \textbf, \textless…
   [/\r(?=(?:ho|ight|angle|floor|ceil|ightarrow)(?![a-z]))/g, '\\r'],
   [/\n(?=(?:eq|abla|eg|mid|ewline|exists|leftarrow|ightarrow)(?![a-z]))/g, '\\n'],
 ]

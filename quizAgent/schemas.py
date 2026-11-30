@@ -125,6 +125,30 @@ def generation_schema(question_counts: dict[str, int], evidence_ids: list[str] |
     }})
 
 
+GRADE_VERDICTS = ("missing", "partial", "met")
+
+
+def grading_schema(rubric: list[dict]) -> dict:
+    """What the model returns for one open-ended answer.
+
+    Fields are decoded in order, so for each criterion the model first quotes what the student
+    wrote about it, then judges it. It never writes a number: small models were writing full
+    marks first and only then explaining that the answer was wrong. The application converts
+    each verdict to points against the locked rubric.
+    """
+    ids = [c["criterion_id"] for c in rubric]
+    return object_schema({
+        "criteria": {"type": "array", "minItems": len(ids), "maxItems": len(ids),
+                     "items": object_schema({
+                         "criterion_id": {"type": "string", "enum": ids},
+                         "student_excerpt": _text(300),
+                         "verdict": {"type": "string", "enum": list(GRADE_VERDICTS)},
+                     })},
+        "feedback": _text(800),
+    })
+
+
+# Graded result for one open-ended question, as stored and returned to the student.
 OPEN_GRADE_SCHEMA = object_schema({
     "criteria_scores": {"type": "array", "minItems": 1, "maxItems": 8,
                         "items": object_schema({

@@ -5,7 +5,7 @@ import { MathText } from '../components/MathText'
 import { useCourseProfile, useCourses } from '../utils/courses'
 import { redirectIfUnauthorized } from '../utils/auth'
 
-type Citation = { id: string; source: string; section: string; source_type?: string; url?: string }
+type Citation = { id: string; source: string; section: string; source_type?: string; url?: string; search_query?: string | null }
 type ResponseData = { answer: string; supported: boolean; citations: Citation[] }
 type Message =
   | { id: number; role: 'user'; text: string }
@@ -98,10 +98,13 @@ export const Tutor = () => {
                     <div className='mt-3 pt-3 border-t border-slate-100 flex flex-wrap gap-2'>
                       {m.citations.map(c => (
                         c.source_type === 'web' && c.url ? (
-                          <a key={c.id} href={c.url} target='_blank' rel='noopener noreferrer'
-                            className='px-2 py-1 rounded-md bg-blue-50 text-xs text-blue-700 underline'>
-                            🌐 {c.source} · {c.section}
-                          </a>
+                          <span key={c.id} className='px-2 py-1 rounded-md bg-blue-50 text-xs text-blue-700'>
+                            🌐{' '}
+                            <a href={c.url} target='_blank' rel='noopener noreferrer' className='underline'>
+                              {c.source}
+                            </a>
+                            {c.search_query && <span className='text-slate-500'> · searched “{c.search_query}”</span>}
+                          </span>
                         ) : (
                           <span key={c.id} className='px-2 py-1 rounded-md bg-slate-100 text-xs text-slate-600'>
                             {c.source} · {c.section}

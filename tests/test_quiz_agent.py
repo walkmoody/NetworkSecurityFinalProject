@@ -120,7 +120,7 @@ def test_retry_uses_locked_answers(backend):
     quiz = backend.create_quiz("alice", PAYLOAD)
     answers = correct_answers(backend, quiz)
     model = backend.agent.llm.generate_structured
-    model.side_effect = lambda **kwargs: {"criteria_scores": [], "feedback": "invalid"}
+    model.side_effect = lambda **kwargs: {"criteria": [], "feedback": "invalid"}
     with pytest.raises(ValidationError):
         backend.submit_answers("alice", quiz["attempt_id"], answers)
     with pytest.raises(AttemptConflict):
@@ -222,3 +222,27 @@ def test_open_ended_points_follow_the_rubric(backend):
     quiz = backend.create_quiz("alice", PAYLOAD)
     assert len(calls) == 1
     assert len(quiz["questions"]) == 3
+
+
+def test_open_ended_points_come_from_verdicts_not_the_model():
+    from quizAgent.validation import scores_from_verdicts
+    rubric = [{"criterion_id": "c1", "concept": "x", "max_points": 5},
+              {"criterion_id": "c2", "concept": "y", "max_points": 5}]
+    def verdicts(a, b):
+        return {"criteria": [{"criterion_id": "c1", "student_excerpt": "e", "verdict": a},
+                             {"criterion_id": "c2", "student_excerpt": "e", "verdict": b}],
+                "feedback": "f"}
+    assert scores_from_verdicts(verdicts("missing", "missing"), rubric) == [
+        {"criterion_id": "c1", "points": 0}, {"criterion_id": "c2", "points": 0}]
+    assert [c["points"] for c in scores_from_verdicts(verdicts("met", "partial"), rubric)] == [5, 2]
+    with pytest.raises(ValidationError):  # a criterion judged twice, another skipped
+        scores_from_verdicts({"criteria": [verdicts("met", "met")["criteria"][0]] * 2, "feedback": "f"}, rubric)
+    with pytest.raises(ValidationError):  # numbers from the model are not accepted
+        scores_from_verdicts({"criteria_scores": [{"criterion_id": "c1", "points": 5}], "feedback": "f"}, rubric)
+
+
+def test_grading_schema_has_no_numbers_and_only_the_rubric_ids():
+    from quizAgent.schemas import grading_schema
+    item = grading_schema([{"criterion_id": "c1", "concept": "x", "max_points": 3}])["properties"]["criteria"]["items"]
+    assert list(item["properties"]) == ["criterion_id", "student_excerpt", "verdict"]  # judge after quoting
+    assert item["properties"]["criterion_id"]["enum"] == ["c1"]

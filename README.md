@@ -34,8 +34,8 @@ https://github.com/user-attachments/assets/0589eb7b-5173-4e0f-9ea8-8c1732d219f5
 - **Local-only inference:** the `qwen3.5:9b` model runs in Ollama on `127.0.0.1`, and the backend listens only on `127.0.0.1`.
 - **Retrieval-augmented generation (RAG):** answers and quiz questions are based on chunks of the lecture slides found by semantic search.
 - **Citations:** every Tutor answer and every graded quiz question links back to the source document and page.
-- **Internet citations (opt-in):** the Tutor and the Quiz each have a checkbox that adds Wikipedia sources. The Tutor uses the article as extra evidence; the Quiz adds a "further reading" link to each question's feedback after grading, so scores still come only from course material. Only a few keywords from the question are sent.
-- **Three question types:** multiple-choice and true/false are graded exactly. Open-ended answers are scored by the LLM against a fixed rubric and reference answer.
+- **Internet citations (opt-in):** the Tutor and the Quiz each have a checkbox that adds Wikipedia sources. The Tutor uses the article as extra evidence; the Quiz adds a "further reading" link to each question's feedback after grading, so scores still come only from course material. Only a few keywords from the question are sent, and each Wikipedia link shows exactly what was searched.
+- **Three question types:** multiple-choice and true/false are graded exactly. Open-ended answers are judged by the LLM against a fixed rubric and reference answer: for each rubric point it quotes what you wrote and marks it met, partial or missing, and the app turns those verdicts into points.
 - **Two quiz modes:** random (spread across the course's key concepts) or a specific topic you enter.
 - **Adjustable quiz format:** choose how many multiple-choice, true/false and open-ended questions you want (up to 12 in total) on the Quiz page.
 - **Math formatting:** formulas in answers, questions and feedback (for example $g^a \bmod p$) are rendered with KaTeX, which is bundled with the app, so nothing is downloaded.
