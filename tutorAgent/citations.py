@@ -15,6 +15,7 @@ def clean_citations(ids, evidence):
         if row.get("source_type") == "web":
             citations.append({"id": row["id"], "source": row["source"],
                               "source_type": "web", "url": row["url"],
+                              "search_query": row.get("search_query"),
                               "section": "Public encyclopedia article"})
         else:
             citations.append({"id": row["id"], "source": row["source"],

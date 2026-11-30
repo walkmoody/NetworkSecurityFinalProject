@@ -5,7 +5,7 @@ from rag_pipeline.embeddings import build_vector_database
 def main(): # verify documents and build the local knowledge base
     
     print("=" * 50)
-    print("NETWORK SECURITY KNOWLEDGE BASE BUILDER")
+    print("COURSE KNOWLEDGE BASE BUILDER")
     print("=" * 50)
 
     print("\nStep 1: Verifying document integrity...")

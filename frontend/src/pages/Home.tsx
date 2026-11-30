@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import { ClassCard } from '../components/ClassCard'
 import { useCourses } from '../utils/courses'
+import { useAuth } from '../utils/auth'
 
 const features = [
   {
@@ -18,7 +19,7 @@ const features = [
 ]
 
 export const Home = () => {
-  const user = sessionStorage.getItem('user')
+  const user = useAuth().status?.username
   const { courses, error } = useCourses()
 
   return (
@@ -38,7 +39,7 @@ export const Home = () => {
         {features.map((f) => (
           <Link
             key={f.to}
-            to={f.to}
+            to={courses?.[0] ? `${f.to}?course=${encodeURIComponent(courses[0])}` : f.to}
             className='group p-6 rounded-2xl bg-white/70 backdrop-blur border border-white shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all'
           >
             <h2 className='text-xl font-semibold text-slate-900 group-hover:text-blue-600 transition-colors'>

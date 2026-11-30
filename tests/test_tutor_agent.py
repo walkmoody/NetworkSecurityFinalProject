@@ -86,11 +86,35 @@ class TutorTests(unittest.TestCase):
             result = self.make(rows=[], llm=llm).ask("Explain AES", internet_assisted=True)
         self.assertEqual(result["citations"][0]["url"], web["url"])
 
+    def test_weak_course_matches_are_dropped_when_an_article_is_found(self):
+        from unittest.mock import patch
+        row = lambda key, sim: {"id": key, "text": "passage", "source": "book.pdf",
+                                "page": 1, "chunk": 1, "similarity": sim}
+        web = {"id": "web:wikipedia:RSA_cryptosystem", "text": "RSA is a public-key cryptosystem.",
+               "source": "Wikipedia: RSA cryptosystem", "source_type": "web",
+               "url": "https://en.wikipedia.org/wiki/RSA_cryptosystem", "search_query": "rsa",
+               "page": 1, "chunk": 1, "similarity": 1.0}
+        seen = []
+        class Capture(FakeLLM):
+            def generate_structured(self, **kwargs):
+                seen.append([e["id"] for e in kwargs["input_data"]["evidence"]])
+                return {"answer": "RSA ...", "supported": True, "evidence_ids": [web["id"]]}
+        rows = [row("strong", 0.6), row("weak", 0.29)]
+        with patch("tutorAgent.tutor_agent.lookup_public_sources", return_value=[web]):
+            result = self.make(rows=rows, llm=Capture()).ask("Explain RSA", internet_assisted=True)
+        self.assertEqual(seen, [["strong", web["id"]]])
+        self.assertEqual(result["citations"][0]["search_query"], "rsa")
+        # Without an article, weak course matches are still used.
+        with patch("tutorAgent.tutor_agent.lookup_public_sources", return_value=[]):
+            self.make(rows=rows, llm=Capture()).ask("Explain RSA", internet_assisted=True)
+        self.assertEqual(seen[-1], ["strong", "weak"])
+
     def test_internet_lookup_receives_only_the_question(self):
         from unittest.mock import patch
         with patch("tutorAgent.tutor_agent.lookup_public_sources", return_value=[]) as lookup:
             self.make().ask("  AES  ", internet_assisted=True)
-        lookup.assert_called_once_with("AES")
+        # The course ID only selects the local course profile; test_web_lookup checks it is never sent.
+        lookup.assert_called_once_with("AES", "CS5342")
 
     def test_internet_assisted_falls_back_to_course_material(self):
         from unittest.mock import patch

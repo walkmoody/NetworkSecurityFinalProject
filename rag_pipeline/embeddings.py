@@ -3,6 +3,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import chromadb
+from chromadb.config import Settings
 from sentence_transformers import SentenceTransformer
 
 from rag_pipeline.ingestion import ingest_documents
@@ -13,6 +14,13 @@ DB_PATH = BASE_DIR / "vector_db"
 COLLECTION_NAME = "network_security"
 
 MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
+
+
+def _client():
+    """The local ChromaDB client. Telemetry is off so nothing about the index leaves the machine
+    (Chroma 1.5's telemetry client already sends nothing; this keeps it that way after upgrades)."""
+    DB_PATH.mkdir(parents=True, exist_ok=True)
+    return chromadb.PersistentClient(path=str(DB_PATH), settings=Settings(anonymized_telemetry=False))
 
 @lru_cache(maxsize=1)
 def load_embedding_model():
@@ -35,11 +43,7 @@ def get_collection():
     Connect to the persistent local ChromaDB database.
     """
 
-    DB_PATH.mkdir(parents=True, exist_ok=True)
-
-    client = chromadb.PersistentClient(
-        path=str(DB_PATH)
-    )
+    client = _client()
 
     collection = client.get_or_create_collection(
         name=COLLECTION_NAME,
@@ -87,11 +91,7 @@ def build_vector_database():
     print("Step 4: Rebuilding ChromaDB collection...")
 
     # only rebuild after integrity verification, ingestion, and embedding generation have succeeded
-    DB_PATH.mkdir(parents=True, exist_ok=True)
-
-    client = chromadb.PersistentClient(
-        path=str(DB_PATH)
-    )
+    client = _client()
 
     # delete the previous collection to prevent stale chunks
     try:

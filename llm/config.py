@@ -29,6 +29,12 @@ def validate_base_url(value: str) -> str:
     return value.rstrip("/")
 
 
+def is_cloud_model(name: str) -> bool:
+    """Ollama cloud models are tagged ':cloud' or '<size>-cloud' (e.g. gpt-oss:120b-cloud)."""
+    tag = name.rsplit("/", 1)[-1].partition(":")[2].lower()
+    return tag == "cloud" or tag.endswith("-cloud")
+
+
 def _number(value, name, minimum, maximum):
     if isinstance(value, bool):
         raise ValueError(f"{name} must be a number, not a Boolean.")
@@ -70,6 +76,13 @@ class OllamaSettings:
             )
         object.__setattr__(self, "base_url", validate_base_url(self.base_url))
         object.__setattr__(self, "model", self.model.strip())
+        if is_cloud_model(self.model):
+            # Ollama runs ":cloud" models on its remote servers, which would send course text
+            # and student questions off this machine. The project requires local inference.
+            raise ValueError(
+                f"{self.model} is an Ollama cloud model, which runs off this computer. "
+                "Choose a locally installed model."
+            )
         timeout = _number(self.timeout, "timeout", 0, 1800)
         if timeout == 0:
             raise ValueError("timeout must be greater than zero.")

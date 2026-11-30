@@ -64,3 +64,36 @@ def knowledge_base(course="CS5342"):
                 yield db
             finally:
                 client.delete_collection(name)
+
+
+TEST_USER, TEST_PASSWORD = "student", "correct-horse-battery"
+LOCAL_URL = "http://127.0.0.1:8000"
+
+
+@contextmanager
+def auth_sandbox():
+    """Point backend.auth at a temporary account folder and reset sessions and the lockout.
+
+    scrypt runs with small parameters here so the suite stays fast; test_auth checks the real ones.
+    """
+    import backend.app as app_module
+    from backend import auth
+
+    with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
+        stack.enter_context(patch.object(auth, "AUTH_DIR", Path(tmp) / "local_auth"))
+        stack.enter_context(patch.dict(auth.SCRYPT_PARAMS, {"n": 2**10}))
+        stack.enter_context(patch.object(app_module, "sessions", auth.SessionStore()))
+        stack.enter_context(patch.object(app_module, "throttle", auth.LoginThrottle()))
+        yield Path(tmp) / "local_auth"
+
+
+def signed_in_client(create_account=True):
+    """A TestClient on the local address, signed in to the test account (created when needed)."""
+    from fastapi.testclient import TestClient
+    import backend.app as app_module
+
+    client = TestClient(app_module.app, base_url=LOCAL_URL)
+    path = "/api/auth/setup" if create_account else "/api/auth/login"
+    response = client.post(path, json={"username": TEST_USER, "password": TEST_PASSWORD})
+    assert response.status_code in (200, 201), response.text
+    return client

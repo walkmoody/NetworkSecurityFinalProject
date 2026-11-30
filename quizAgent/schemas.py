@@ -75,8 +75,15 @@ QUIZ_DRAFT_SCHEMA = object_schema({
 })
 
 
-def generation_schema(question_counts: dict[str, int]) -> dict:
+def _text(max_length: int) -> dict:
+    return {**TEXT, "maxLength": max_length}
+
+
+def generation_schema(question_counts: dict[str, int], evidence_ids: list[str] | None = None) -> dict:
     """Constrain decoding to the requested total and each question's legal fields.
+
+    With evidence_ids, citations are limited to the retrieved chunk IDs, so a small model
+    can't garble or invent one (validate_draft still checks them).
 
     The application still checks the distribution of types and rubric point sums.
     """
@@ -88,14 +95,24 @@ def generation_schema(question_counts: dict[str, int]) -> dict:
         props = question["properties"]
         props["type"] = {"type": "string", "enum": [kind]}
         key = props["answer_key"]["properties"]
+        # Realistic lengths, enforced while the model writes: a small model that starts
+        # repeating itself stops at the cap instead of filling the whole output budget.
+        props["text"] = _text(400)
+        key["explanation"] = _text(600)
+        key["evidence_ids"]["maxItems"] = 4
+        rubric_item = key["rubric"]["items"]["properties"]
+        rubric_item["criterion_id"], rubric_item["concept"] = _text(40), _text(200)
+        key["rubric"]["maxItems"] = 5
+        if evidence_ids:
+            key["evidence_ids"]["items"] = {"type": "string", "enum": list(dict.fromkeys(evidence_ids))}
         if kind == "multiple_choice":
-            props["options"] = object_schema({label: deepcopy(TEXT) for label in "ABCD"})
+            props["options"] = object_schema({label: _text(200) for label in "ABCD"})
             key["correct_answer"] = {"type": "string", "enum": list("ABCD")}
         else:
             props["options"] = object_schema({})
             key["correct_answer"] = {"type": "boolean" if kind == "true_false" else "null"}
         if kind == "open_ended":
-            key["reference_answer"] = deepcopy(TEXT)
+            key["reference_answer"] = _text(1000)
             key["rubric"]["minItems"] = 1
         else:
             key["reference_answer"] = {"type": "null"}
@@ -108,6 +125,30 @@ def generation_schema(question_counts: dict[str, int]) -> dict:
     }})
 
 
+GRADE_VERDICTS = ("missing", "partial", "met")
+
+
+def grading_schema(rubric: list[dict]) -> dict:
+    """What the model returns for one open-ended answer.
+
+    Fields are decoded in order, so for each criterion the model first quotes what the student
+    wrote about it, then judges it. It never writes a number: small models were writing full
+    marks first and only then explaining that the answer was wrong. The application converts
+    each verdict to points against the locked rubric.
+    """
+    ids = [c["criterion_id"] for c in rubric]
+    return object_schema({
+        "criteria": {"type": "array", "minItems": len(ids), "maxItems": len(ids),
+                     "items": object_schema({
+                         "criterion_id": {"type": "string", "enum": ids},
+                         "student_excerpt": _text(300),
+                         "verdict": {"type": "string", "enum": list(GRADE_VERDICTS)},
+                     })},
+        "feedback": _text(800),
+    })
+
+
+# Graded result for one open-ended question, as stored and returned to the student.
 OPEN_GRADE_SCHEMA = object_schema({
     "criteria_scores": {"type": "array", "minItems": 1, "maxItems": 8,
                         "items": object_schema({

@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 import backend.app as app_module  # noqa: E402
 from llm.contracts import ModelError  # noqa: E402
-from .helpers import answers_for, events, final, knowledge_base  # noqa: E402
+from .helpers import answers_for, auth_sandbox, events, final, knowledge_base, signed_in_client  # noqa: E402
 
 COUNTS = {"multiple_choice": 3, "true_false": 2, "open_ended": 1}
 
@@ -21,8 +21,11 @@ class ApiTests(unittest.TestCase):
         self.kb = knowledge_base()
         self.kb.__enter__()
         self.addCleanup(self.kb.__exit__, None, None, None)
+        self.auth = auth_sandbox()
+        self.auth.__enter__()
+        self.addCleanup(self.auth.__exit__, None, None, None)
         # Each client keeps its own cookies, so each test starts a new session.
-        self.client = TestClient(app_module.app)
+        self.client = signed_in_client()
 
     def create(self, client=None, **overrides):
         body = {"course_id": "CS5342", "mode": "random", "topic_id": None, "question_counts": COUNTS}
@@ -64,11 +67,9 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(len(quiz["questions"]), 6)
         self.assertNotIn("answer_key", str(quiz))
 
-    def test_session_cookie_is_httponly_and_strict(self):
-        cookie = self.create().headers["set-cookie"].lower()
-        self.assertIn("quiz_session=", cookie)
-        self.assertIn("httponly", cookie)
-        self.assertIn("samesite=strict", cookie)
+    def test_quiz_requires_sign_in(self):
+        anonymous = TestClient(app_module.app, base_url="http://127.0.0.1:8000")
+        self.assertEqual(self.create(client=anonymous).status_code, 401)
 
     def test_submit_grades_with_citations(self):
         quiz = self.create_quiz()
@@ -92,7 +93,7 @@ class ApiTests(unittest.TestCase):
 
     def test_another_session_cannot_submit_the_attempt(self):
         quiz = self.create_quiz()
-        event = final(self.submit(quiz, client=TestClient(app_module.app)))
+        event = final(self.submit(quiz, client=signed_in_client(create_account=False)))
         self.assertEqual((event["type"], event["status"]), ("error", 403))
 
     def test_unknown_course_is_forbidden(self):

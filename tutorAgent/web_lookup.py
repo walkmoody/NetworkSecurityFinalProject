@@ -5,43 +5,21 @@ from urllib.parse import urlencode, quote
 from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHandler
 from urllib.error import HTTPError, URLError
 
+from .course_profile import get_profile
+
+
 class WebLookupUnavailable(RuntimeError):
     pass
 
+
+class WebLookupFailed(WebLookupUnavailable):
+    """Wikipedia could not be reached or answered badly (as opposed to: no matching article)."""
+
+
 class _NoRedirects(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise WebLookupUnavailable("Public citation service redirected the request.")
+        raise WebLookupFailed("Public citation service redirected the request.")
 
-# First match wins, so specific topics come before general ones (Triple DES before DES,
-# modes of operation before block cipher). Article titles were checked to exist on Wikipedia.
-TOPICS = (
-    (r"\b(?:aes|advanced encryption standard)\b", "Advanced Encryption Standard"),
-    (r"\b(?:rsa|rivest.shamir.adleman)\b", "RSA (cryptosystem)"),
-    (r"\b(?:diffie.hellman)\b", "Diffie–Hellman key exchange"),
-    (r"\b(?:tls|transport layer security)\b", "Transport Layer Security"),
-    (r"\bhmac\b", "HMAC"),
-    (r"\b(?:message authentication code|mac(?!\s+address))\b", "Message authentication code"),
-    (r"\bdigital signature\b", "Digital signature"),
-    (r"\b(?:hash function|cryptographic hash)\b", "Cryptographic hash function"),
-    (r"\b(?:triple des|3des)\b", "Triple DES"),
-    (r"\b(?:data encryption standard|des)\b", "Data Encryption Standard"),
-    (r"\bfeistel\b", "Feistel cipher"),
-    (r"\b(?:modes? of operation|ecb|cbc)\b", "Block cipher mode of operation"),
-    (r"\bblock ciphers?\b", "Block cipher"),
-    (r"\bstream ciphers?\b", "Stream cipher"),
-    (r"\b(?:confusion|diffusion)\b", "Confusion and diffusion"),
-    (r"\b(?:brute.force|exhaustive key search)\b", "Brute-force attack"),
-    (r"\bcryptanalysis\b", "Cryptanalysis"),
-    (r"\b(?:symmetric|secret.key|shared.key) (?:encryption|key|cipher|cryptography)", "Symmetric-key algorithm"),
-    (r"\b(?:public.key|asymmetric) (?:encryption|cryptography|key)", "Public-key cryptography"),
-    (r"\b(?:man.in.the.middle|mitm)\b", "Man-in-the-middle attack"),
-    (r"\breplay attacks?\b", "Replay attack"),
-    (r"\b(?:denial.of.service|dos|ddos)\b", "Denial-of-service attack"),
-    (r"\b(?:passive attacks?|eavesdropping)\b", "Eavesdropping"),
-    (r"\bthreat models?\b", "Threat model"),
-    (r"\b(?:x\.800|security services?|osi security architecture)\b", "Security service (telecommunication)"),
-    (r"\b(?:confidentiality|integrity|availability|cia triad|security requirements?)\b", "Information security"),
-)
 API = "https://en.wikipedia.org/w/api.php"
 BASE = "https://en.wikipedia.org/wiki/"
 
@@ -68,22 +46,38 @@ out over own please same she should so some such tell than that the their them t
 they this those through to too under until up very was we were what when where which while who
 whom why will with would you your example examples difference differences between mean means
 meaning describe define definition work works role used use using purpose
+statement statements best describes described following true false correct incorrect
+primary main likely option options choose select answer supported covered according
+lecture lectures slide slides chapter section sections page pages sample material materials
+course courses notes say says said
 """.split())
 MAX_TERMS = 6
 MAX_QUERY_CHARS = 80
 MIN_SEARCH_SIMILARITY = 0.55  # on-topic hits scored 0.74-0.87 in testing; off-topic ones up to 0.52
 HEADERS = {
     "Accept": "application/json",
-    "User-Agent": "TutorBot-CS5342-Prototype/1.0 (educational citation lookup; https://github.com/walkmoody/NetworkSecurityFinalProject)",
+    "User-Agent": "TutorBot-Prototype/1.0 (educational citation lookup; https://github.com/walkmoody/NetworkSecurityFinalProject)",
 }
 
 
-def search_terms(question: str) -> str:
-    """Keywords from the student's question only: letters/digits, no stopwords, at most 6."""
-    words = re.findall(r"[a-z0-9][a-z0-9\-.]*[a-z0-9]|[a-z0-9]", question.lower())
+# File names and paths ("NetworkSecurity/Lecture 4_slides.pdf") can appear in generated quiz
+# questions; they name private documents, so they are removed before keywords are picked.
+FILE_LIKE = re.compile(r"\S*[/\\_]\S*|\S+\.(?:pdf|txt|docx?|pptx?)\b", re.IGNORECASE)
+
+
+def search_terms(question: str, course_id: str | None = None) -> str:
+    """Keywords from the question only: letters/digits, no stopwords, at most 6.
+
+    The course ID and anything that looks like a file name or path are dropped, so a
+    question that mentions them doesn't send them.
+    """
+    text = FILE_LIKE.sub(" ", question)
+    if isinstance(course_id, str) and course_id.strip():
+        text = re.sub(re.escape(course_id.strip()), " ", text, flags=re.IGNORECASE)
+    words = re.findall(r"[a-z0-9][a-z0-9\-.]*[a-z0-9]|[a-z0-9]", text.lower())
     terms = []
     for word in words:
-        if word not in STOPWORDS and len(word) > 1 and word not in terms:
+        if word not in STOPWORDS and len(word) > 1 and not word.isdigit() and word not in terms:
             terms.append(word)
     return " ".join(terms[:MAX_TERMS])[:MAX_QUERY_CHARS].strip()
 
@@ -93,14 +87,14 @@ MAX_WEB_CHARS = 2800      # text handed to the model, same budget as before
 PASSAGE_CHARS = 700       # article paragraphs are grouped into passages about this long
 
 
-def _best_match(question: str, pages: list[dict]) -> dict | None:
-    """The search hit closest to the question read as a security question, if close enough.
+def _best_match(question: str, pages: list[dict], subject: str = "") -> dict | None:
+    """The search hit closest to the question, read in the course's subject, if close enough.
 
     Scoring runs on the local embedding model, so nothing extra is sent anywhere.
     """
     from rag_pipeline.embeddings import load_embedding_model  # loaded once per process
     model = load_embedding_model()
-    vectors = model.encode([question + " (network security, cryptography)"]
+    vectors = model.encode([question + (f" ({subject})" if subject else "")]
                            + [p["extract"][:1000] for p in pages], normalize_embeddings=True)
     scores = [float(vectors[0] @ v) for v in vectors[1:]]
     best = max(range(len(pages)), key=scores.__getitem__)
@@ -158,58 +152,96 @@ def _article_text(title: str) -> str:
     return text
 
 
-def lookup_public_sources(question: str) -> list[dict]:
-    """One Wikipedia article for the question.
 
-    Only a curated article title or up to 6 keywords from the question are sent; retrieved
-    course text never is. Known acronyms (DES, AES, ...) use the curated title, since a plain
-    search finds the wrong article for them; anything else is a Wikipedia search, and a hit
-    that doesn't match the question is discarded.
+
+def _find_page(question: str, course_id: str | None) -> tuple[dict, str]:
+    """The one article for the question, and exactly what was sent to Wikipedia to find it.
+
+    The article is a curated title from the course profile, else a search. Only that title or
+    up to 6 keywords from the question are sent. The course ID, course text, and the profile's
+    subject never leave the machine.
     """
-    if not isinstance(question, str):
+    if not isinstance(question, str) or not question.strip():
         raise WebLookupUnavailable("No public topic selected.")
-    title = next((article for pattern, article in TOPICS
-                  if re.search(pattern, question, flags=re.I)), None)
-    params = {"action": "query", "prop": "extracts", "exintro": "1",
-              "explaintext": "1", "redirects": "1", "format": "json"}
+    profile = get_profile(course_id)
+    title = profile.curated_article(question)
+    # pageprops marks disambiguation pages ("RSA may refer to: ..."), which list unrelated
+    # meanings instead of explaining anything, so they're dropped.
+    base = {"action": "query", "prop": "extracts|pageprops", "ppprop": "disambiguation",
+            "exintro": "1", "explaintext": "1", "redirects": "1", "format": "json"}
     if title is not None:
-        params["titles"] = title
-    else:
-        terms = search_terms(question)
-        if not terms:
-            raise WebLookupUnavailable("No searchable keywords in this question.")
-        params.update({"generator": "search", "gsrsearch": terms,
-                       "gsrlimit": str(SEARCH_RESULTS), "gsrnamespace": "0", "exlimit": "max"})
-    request = Request(API + "?" + urlencode(params), headers=HEADERS)
+        return _query({**base, "titles": title}, allow_empty=False)[0], title
+    terms = search_terms(question, course_id)
+    if not terms:
+        raise WebLookupUnavailable("No searchable keywords in this question.")
+    # Wikipedia search ranks long keyword lists poorly ("stateful firewall handles return
+    # traffic" finds DNS and Netfilter), so if nothing relevant comes back, search once more
+    # with the first two keywords ("stateful firewall"). Both queries are question keywords only.
+    attempts = [terms]
+    if len(terms.split()) > 2:
+        attempts.append(" ".join(terms.split()[:2]))
+    for query in attempts:
+        pages = _query({**base, "generator": "search", "gsrsearch": query, "gsrlimit": str(SEARCH_RESULTS),
+                        "gsrnamespace": "0", "exlimit": "max"}, allow_empty=True)
+        page = _best_match(question, pages, profile.subject) if pages else None
+        if page is not None:
+            return page, query
+    raise WebLookupUnavailable("No sufficiently relevant public article was found.")
+
+
+def _query(params: dict, allow_empty: bool) -> list[dict]:
+    """The usable pages for one MediaWiki query. Network or format problems raise WebLookupFailed."""
     try:
-        result = _fetch(request)
-        if title is None and "query" not in result:
-            raise WebLookupUnavailable("No public article matched this question.")
+        result = _fetch(Request(API + "?" + urlencode(params), headers=HEADERS))
+        if allow_empty and "query" not in result:
+            return []  # the search matched no article
         pages = result["query"]["pages"]
         if not isinstance(pages, dict) or not 1 <= len(pages) <= SEARCH_RESULTS:
             raise ValueError("Invalid encyclopedia pages")
         pages = [p for p in pages.values()
                  if isinstance(p, dict) and "missing" not in p
                  and isinstance(p.get("title"), str) and p["title"].strip()
-                 and isinstance(p.get("extract"), str) and p["extract"].strip()]
-        if not pages:
+                 and isinstance(p.get("extract"), str) and p["extract"].strip()
+                 and "disambiguation" not in (p.get("pageprops") or {})]
+        if not pages and not allow_empty:
             raise ValueError("Missing public article")
+        return pages
     except (HTTPError, URLError, OSError, TimeoutError, ValueError, KeyError, TypeError) as exc:
-        raise WebLookupUnavailable("Internet citation lookup failed; retry in local-only mode.") from exc
-    page = pages[0] if title is not None else _best_match(question, pages)
-    if page is None:
-        raise WebLookupUnavailable("No sufficiently relevant public article was found.")
+        raise WebLookupFailed("Internet citation lookup failed; retry in local-only mode.") from exc
+
+
+def _citation(title: str, sent: str) -> dict:
+    return {
+        "id": "web:wikipedia:" + title.replace(" ", "_"),
+        "source": "Wikipedia: " + title,
+        "source_type": "web",
+        "url": BASE + quote(title.replace(" ", "_"), safe="()"),
+        "search_query": sent,  # shown to the student: the only text that left the machine
+    }
+
+
+def lookup_reference(question: str, course_id: str | None = None) -> dict:
+    """A further-reading citation (title and URL) for the question. Never fetches article text."""
+    page, sent = _find_page(question, course_id)
+    return _citation(page["title"], sent)
+
+
+def lookup_public_sources(question: str, course_id: str | None = None) -> list[dict]:
+    """One Wikipedia article for the question, as evidence for the Tutor's model.
+
+    Only a curated article title or up to 6 keywords from the question are sent; retrieved
+    course text never is. Terms listed in the course profile (acronyms such as DES) use a
+    fixed title, since a plain search finds the wrong article for them; anything else is a
+    Wikipedia search, and a hit that doesn't match the question is discarded.
+    """
+    page, sent = _find_page(question, course_id)
     found = page["title"]
     try:
         article = _article_text(found)
     except (HTTPError, URLError, OSError, TimeoutError, ValueError, KeyError, TypeError):
         article = page["extract"]  # the intro we already have is still a usable source
-    content = _relevant_text(question, article)
     return [{
-        "id": "web:wikipedia:" + found.replace(" ", "_"),
-        "source": "Wikipedia: " + found,
-        "source_type": "web",
-        "url": BASE + quote(found.replace(" ", "_"), safe="()"),
-        "text": content,
+        **_citation(found, sent),
+        "text": _relevant_text(question, article),
         "page": 1, "chunk": 1, "similarity": 1.0,
     }]

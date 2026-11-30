@@ -1,0 +1,114 @@
+{
+  "subject": "network security and cryptography",
+  "topics": [
+    {
+      "pattern": "\\b(?:aes|advanced encryption standard)\\b",
+      "article": "Advanced Encryption Standard"
+    },
+    {
+      "pattern": "\\b(?:rsa|rivest.shamir.adleman)\\b",
+      "article": "RSA (cryptosystem)"
+    },
+    {
+      "pattern": "\\b(?:diffie.hellman)\\b",
+      "article": "Diffie–Hellman key exchange"
+    },
+    {
+      "pattern": "\\b(?:tls|transport layer security)\\b",
+      "article": "Transport Layer Security"
+    },
+    {
+      "pattern": "\\bhmac\\b",
+      "article": "HMAC"
+    },
+    {
+      "pattern": "\\b(?:message authentication code|mac(?!\\s+address))\\b",
+      "article": "Message authentication code"
+    },
+    {
+      "pattern": "\\bdigital signature\\b",
+      "article": "Digital signature"
+    },
+    {
+      "pattern": "\\b(?:hash function|cryptographic hash)\\b",
+      "article": "Cryptographic hash function"
+    },
+    {
+      "pattern": "\\b(?:triple des|3des)\\b",
+      "article": "Triple DES"
+    },
+    {
+      "pattern": "\\b(?:data encryption standard|des)\\b",
+      "article": "Data Encryption Standard"
+    },
+    {
+      "pattern": "\\bfeistel\\b",
+      "article": "Feistel cipher"
+    },
+    {
+      "pattern": "\\b(?:modes? of operation|ecb|cbc)\\b",
+      "article": "Block cipher mode of operation"
+    },
+    {
+      "pattern": "\\bblock ciphers?\\b",
+      "article": "Block cipher"
+    },
+    {
+      "pattern": "\\bstream ciphers?\\b",
+      "article": "Stream cipher"
+    },
+    {
+      "pattern": "\\b(?:confusion|diffusion)\\b",
+      "article": "Confusion and diffusion"
+    },
+    {
+      "pattern": "\\b(?:brute.force|exhaustive key search)\\b",
+      "article": "Brute-force attack"
+    },
+    {
+      "pattern": "\\bcryptanalysis\\b",
+      "article": "Cryptanalysis"
+    },
+    {
+      "pattern": "\\b(?:symmetric|secret.key|shared.key) (?:encryption|key|cipher|cryptography)",
+      "article": "Symmetric-key algorithm"
+    },
+    {
+      "pattern": "\\b(?:public.key|asymmetric) (?:encryption|cryptography|key)",
+      "article": "Public-key cryptography"
+    },
+    {
+      "pattern": "\\b(?:man.in.the.middle|mitm)\\b",
+      "article": "Man-in-the-middle attack"
+    },
+    {
+      "pattern": "\\breplay attacks?\\b",
+      "article": "Replay attack"
+    },
+    {
+      "pattern": "\\b(?:denial.of.service|dos|ddos)\\b",
+      "article": "Denial-of-service attack"
+    },
+    {
+      "pattern": "\\b(?:passive attacks?|eavesdropping)\\b",
+      "article": "Eavesdropping"
+    },
+    {
+      "pattern": "\\bthreat models?\\b",
+      "article": "Threat model"
+    },
+    {
+      "pattern": "\\b(?:x\\.800|security services?|osi security architecture)\\b",
+      "article": "Security service (telecommunication)"
+    },
+    {
+      "pattern": "\\b(?:confidentiality|integrity|availability|cia triad|security requirements?)\\b",
+      "article": "Information security"
+    }
+  ],
+  "suggestions": [
+    "What is the difference between symmetric and public-key cryptography?",
+    "How does the Diffie-Hellman key exchange work?",
+    "How does Kerberos authenticate a user without sending the password?"
+  ]
+}

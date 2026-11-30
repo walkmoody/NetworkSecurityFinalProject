@@ -4,10 +4,12 @@ from pathlib import Path
 
 from quizAgent.errors import ValidationError
 from .evidence import get_evidence_by_ids
-from .schemas import GenerateQuizRequest, OPEN_GRADE_SCHEMA
-from .validation import validate_answers, validate_draft, validate_open_grade
+from .schemas import GenerateQuizRequest, grading_schema
+from .validation import scores_from_verdicts, validate_answers, validate_draft, validate_open_grade
 
 PROMPT = (Path(__file__).parent / "prompts" / "grading.txt").read_text()
+OVERRULED_FEEDBACK = ("Part of this evaluation credited text that isn't in your answer, so those rubric "
+                      "points earned nothing. A complete answer would cover: ")
 
 
 def grade_quiz(request, llm) -> dict:
@@ -47,12 +49,13 @@ def grade_quiz(request, llm) -> dict:
                     "reference_answer": key["reference_answer"],
                     "rubric": deepcopy(key["rubric"]),
                     "evidence": [deepcopy(evidence[eid]) for eid in key["evidence_ids"]],
-                }, output_schema=deepcopy(OPEN_GRADE_SCHEMA),
+                }, output_schema=grading_schema(key["rubric"]),
             )
-            validate_open_grade(evaluation, key["rubric"])
-            scores = evaluation["criteria_scores"]
+            scores, overruled = scores_from_verdicts(evaluation, key["rubric"], answer, q["text"])
             points = sum(c["points"] for c in scores)
-            feedback = evaluation["feedback"]
+            # The model's feedback praised text the student didn't write, so it can't be shown.
+            feedback = OVERRULED_FEEDBACK + key["reference_answer"] if overruled else evaluation["feedback"]
+            validate_open_grade({"criteria_scores": scores, "feedback": feedback}, key["rubric"])
         else:
             points = q["max_points"] if answer == key["correct_answer"] else 0
             scores = []

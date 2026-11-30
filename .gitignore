@@ -14,6 +14,8 @@ data/*
 vector_db/
 
 # Environment variables and secrets
+# Local account: username and salted scrypt password hash (backend/auth.py)
+local_auth/
 .env
 .env.*
 
