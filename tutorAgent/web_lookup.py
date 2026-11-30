@@ -82,7 +82,7 @@ def search_terms(question: str, course_id: str | None = None) -> str:
     return " ".join(terms[:MAX_TERMS])[:MAX_QUERY_CHARS].strip()
 
 
-SEARCH_RESULTS = 3
+SEARCH_RESULTS = 5  # candidates ranked locally against the question
 MAX_WEB_CHARS = 2800      # text handed to the model, same budget as before
 PASSAGE_CHARS = 700       # article paragraphs are grouped into passages about this long
 
@@ -174,12 +174,16 @@ def _find_page(question: str, course_id: str | None) -> tuple[dict, str]:
     terms = search_terms(question, course_id)
     if not terms:
         raise WebLookupUnavailable("No searchable keywords in this question.")
-    # Wikipedia search ranks long keyword lists poorly ("stateful firewall handles return
-    # traffic" finds DNS and Netfilter), so if nothing relevant comes back, search once more
-    # with the first two keywords ("stateful firewall"). Both queries are question keywords only.
+    # Wikipedia search needs every keyword to match, so long keyword lists often find nothing
+    # relevant ("key feature kerberos protocol regarding message"). If so, search again with
+    # OR between the keywords (finds "Kerberos (protocol)"), then with the first two keywords
+    # ("stateful firewall"). Every query is the question's keywords only.
+    words = terms.split()
     attempts = [terms]
-    if len(terms.split()) > 2:
-        attempts.append(" ".join(terms.split()[:2]))
+    if len(words) > 1:
+        attempts.append(" OR ".join(words))
+    if len(words) > 2:
+        attempts.append(" ".join(words[:2]))
     for query in attempts:
         pages = _query({**base, "generator": "search", "gsrsearch": query, "gsrlimit": str(SEARCH_RESULTS),
                         "gsrnamespace": "0", "exlimit": "max"}, allow_empty=True)

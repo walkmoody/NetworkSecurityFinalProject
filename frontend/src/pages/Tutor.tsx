@@ -14,7 +14,7 @@ type Message =
 export const Tutor = () => {
   const [params] = useSearchParams()
   const { courses } = useCourses()
-  // Opened without ?course= (Home or Navbar link): use the first indexed class.
+  // Opened without ?course= (Home or Navbar link): use the default class (utils/courses.ts).
   const course = params.get('course') ?? courses?.[0] ?? ''
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')

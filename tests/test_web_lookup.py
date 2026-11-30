@@ -137,18 +137,21 @@ class CourseProfileLookupTests(unittest.TestCase):
                                "search_query": "Triple DES"})  # the curated title sent
 
 
-    def test_irrelevant_long_search_retries_once_with_two_keywords(self):
+    def test_irrelevant_long_search_retries_with_or_then_two_keywords(self):
         seen = []
         def fake_fetch(request):
             seen.append(request.full_url)
             return {"query": {"pages": {"1": {"title": f"Hit {len(seen)}", "extract": "text"}}}}
-        relevant = lambda q, pages, subject="": pages[0] if pages[0]["title"] == "Hit 2" else None
+        relevant = lambda q, pages, subject="": pages[0] if pages[0]["title"] == "Hit 3" else None
         with patch("tutorAgent.web_lookup._fetch", side_effect=fake_fetch), \
              patch("tutorAgent.web_lookup._best_match", side_effect=relevant):
             ref = lookup_public_sources("How does a stateful firewall handle return traffic?", "OperatingSystems")
         searches = [u.split("gsrsearch=")[1].split("&")[0] for u in seen if "gsrsearch=" in u]
-        self.assertEqual(searches, ["stateful+firewall+handle+return+traffic", "stateful+firewall"])
-        self.assertEqual(ref[0]["source"], "Wikipedia: Hit 2")
+        self.assertEqual(searches, ["stateful+firewall+handle+return+traffic",
+                                    "stateful+OR+firewall+OR+handle+OR+return+OR+traffic",
+                                    "stateful+firewall"])
+        self.assertEqual(ref[0]["source"], "Wikipedia: Hit 3")
+        self.assertEqual(ref[0]["search_query"], "stateful firewall")
 
     def test_no_relevant_hit_after_fallback_gives_no_link(self):
         with patch("tutorAgent.web_lookup._fetch", return_value={"query": {"pages": {
@@ -156,7 +159,7 @@ class CourseProfileLookupTests(unittest.TestCase):
              patch("tutorAgent.web_lookup._best_match", return_value=None):
             with self.assertRaisesRegex(WebLookupUnavailable, "relevant"):
                 lookup_public_sources("How does a stateful firewall handle return traffic?")
-        self.assertEqual(fetch.call_count, 2)
+        self.assertEqual(fetch.call_count, 3)  # all keywords, OR, first two; nothing else
 
     def test_course_ids_and_file_names_in_a_question_are_not_sent(self):
         from tutorAgent.web_lookup import search_terms
